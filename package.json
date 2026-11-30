@@ -27,7 +27,7 @@
     "label": "Gantt",
     "description": "Timeline of the Kanban tasks (read only): one bar per task, dependency arrows, a colour per agent, filters by project, agent and status.",
     "author": "thewhitewizard",
-    "permissions": ["kanban:read"],
+    "permissions": ["kanban:read", "agents:read"],
     "client": { "slots": ["nav.item", "page"], "external": ["react", "@timon/ui"] },
     "settings": []
   }

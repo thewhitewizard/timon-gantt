@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeTasks, parseDeps, listAll, statusOfError, LIST_LIMIT, STATUSES } from '../lib/index.js'
+import { normalizeTasks, parseDeps, listAll, statusOfError, normalizeAgents, apply, LIST_LIMIT, STATUSES } from '../lib/index.js'
 
 const HOUR = 3_600_000
 
@@ -113,4 +113,29 @@ test('updatedAt keeps the raw last update, null when unknown', () => {
   ], 100)
   assert.equal(rows[0].updatedAt, 20)
   assert.equal(rows[1].updatedAt, null)
+})
+
+test('normalizeAgents keeps only the name and a known head', () => {
+  assert.deepEqual(normalizeAgents([
+    { name: 'a', avatar: 'image', backend: 'x', model: 'y', hasSystemPrompt: true },
+    { name: 'b', avatar: 'hologram' },
+    { name: 'c' },
+    { name: '' }, null, { avatar: 'emoji' },
+  ]), [{ name: 'a', avatar: 'image' }, { name: 'b', avatar: null }, { name: 'c', avatar: null }])
+  assert.deepEqual(normalizeAgents(undefined), [])
+})
+
+test('the /agents route answers the heads, and an empty list when Timon refuses', async () => {
+  const routes = new Map()
+  const run = async (agents) => {
+    routes.clear()
+    apply({ router: () => ({ get: (path, fn) => routes.set(path, fn) }), kanban: { list: async () => [] }, agents })
+    let sent
+    await routes.get('/agents')({ query: {} }, { json: (b) => { sent = b }, status() { return this } })
+    return sent
+  }
+  assert.deepEqual(await run({ list: async () => [{ name: 'a', avatar: 'emoji', model: 'm' }] }), { agents: [{ name: 'a', avatar: 'emoji' }] })
+  const refused = Object.assign(new Error('no'), { name: 'PluginPermissionError' })
+  assert.deepEqual(await run({ list: async () => { throw refused } }), { agents: [] })
+  assert.deepEqual(await run(undefined), { agents: [] })
 })
