@@ -22,6 +22,10 @@ with dependency arrows and a colour per agent](docs/screenshot.png)
 - **Project groups**: rows are grouped by project under a header with "n/m tasks done" and a small progress bar
   (counted over the rows on screen, so the filters apply). Click a header to collapse or expand its group; the
   choice is kept for the browser session.
+- **Needs attention** panel above the chart (hidden when empty): failed tasks (blocked with no open dependency),
+  blocked tasks (behind a dependency not done), running tasks with no update for more than 60 min, and pending
+  tasks ready to run that wait in the queue for more than 30 min (`STALE_MAX` and `QUEUE_MAX` in
+  `src/timeline.js`). Click an entry to scroll to its bar. It lists the rows on screen, so the filters apply.
 - Refreshes every 30 s (paused while the tab is hidden). The interface is in English and French, following
   Timon's language.
 
@@ -92,6 +96,8 @@ timon plugin check .
 - A task's first start (`started_at`) is optional and undocumented in Timon. When it equals the last update of a
   closed task it is ignored, because older history copied `updated_at` into it.
 - The project filter uses the project stored on the task; a task whose project only comes from its agent has none.
+- Timon has no "failed" status: a failed task is BLOCKED like a task stuck behind a dependency. The panel tells
+  them apart by whether an unfinished dependency holds the task back.
 - Agent colours are stable for a given set of agents; adding an agent can move the colour of one that collided.
 
 ## Licence

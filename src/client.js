@@ -5,7 +5,7 @@ import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 import {
   HOUR, MIN, NO_AGENT, assignColors, splitDuration, buildSegments, fitPxPerHour, layout,
-  buildBreaks, buildTicks, buildNights, buildArrows, selectRows, rowNote, groupRows,
+  buildBreaks, buildTicks, buildNights, buildArrows, selectRows, rowNote, groupRows, needsAttention, blockingDep,
 } from './timeline.js'
 
 const h = React.createElement
@@ -84,6 +84,15 @@ function noteText(note, status) {
   return parts.join(' · ')
 }
 
+/** The detail line of a "Needs attention" entry (see `needsAttention`). */
+function attentionText(item, byId, now) {
+  if (item.kind === 'blocked') {
+    const dep = blockingDep(item.task, byId)
+    if (dep) return t('row.blockedBy', { title: dep.title, status: t(`status.${dep.status}`) })
+  }
+  return t(`attention.detail.${item.kind}`, { duration: duration(now - item.since) })
+}
+
 function readCollapsed() {
   try {
     const list = JSON.parse(window.sessionStorage.getItem(COLLAPSED_KEY) || '[]')
@@ -152,6 +161,19 @@ const css = `
 .gt-empty{padding:30px;text-align:center;color:hsl(var(--muted-foreground))}
 .gt-banner{padding:8px 12px;border:1px solid #d97706;border-radius:8px;font-size:13px}
 .gt-note{font-size:12px;color:hsl(var(--muted-foreground));margin:0}
+.gt-attn{border:1px solid hsl(var(--border));border-left:3px solid #d97706;border-radius:8px;padding:8px 10px;font-size:13px}
+.gt-attn h2{margin:0 0 6px;font-size:13px;font-weight:600}
+.gt-attn ul{list-style:none;margin:0;padding:0;max-height:150px;overflow:auto;display:grid;gap:2px}
+.gt-attn button{font:inherit;width:100%;display:flex;align-items:center;gap:8px;padding:3px 6px;border:0;border-radius:6px;background:none;color:hsl(var(--foreground));cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden}
+.gt-attn button:hover{background:hsl(var(--muted))}
+.gt-attn button:focus-visible{outline:2px solid hsl(var(--foreground));outline-offset:-2px}
+.gt-attn .gt-kind{flex:none;font-size:11px;font-weight:600;padding:1px 6px;border-radius:4px;color:#fff}
+.gt-attn .gt-kind.failed{background:#dc2626}
+.gt-attn .gt-kind.blocked{background:#d97706}
+.gt-attn .gt-kind.stale{background:#7c3aed}
+.gt-attn .gt-kind.queued{background:#64748b}
+.gt-attn b{font-weight:500;flex:0 1 auto;min-width:3em;overflow:hidden;text-overflow:ellipsis}
+.gt-attn span{font-size:12px;color:hsl(var(--muted-foreground));flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 `
 
 /** The header line of a project group: a button that folds or unfolds it, with its progress. */
@@ -248,6 +270,23 @@ function Page({ ctx }) {
   // The lines of the chart: a header per project, followed by its tasks unless the group is collapsed.
   const lines = React.useMemo(() => groupRows(view, collapsed), [view, collapsed])
   const shown = React.useMemo(() => lines.filter((line) => !line.group), [lines])
+  const attention = React.useMemo(() => needsAttention(view, byId, { now }), [view, byId, now])
+  // A click in the panel opens the task's group if needed, then scrolls its bar (or label) into view once drawn.
+  const [jumpTo, setJumpTo] = React.useState(null)
+  const jump = (task) => {
+    const key = task.project || ''
+    if (collapsed.has(key)) toggleGroup(key)
+    setFocusId(task.id)
+    setJumpTo({ id: task.id })
+  }
+  React.useEffect(() => {
+    if (!jumpTo || !box) return
+    // The group opens in the same render as the click, so the row is drawn by now; a row gone meanwhile is skipped.
+    const el = box.querySelector(`[data-task="${CSS.escape(jumpTo.id)}"]`)
+    el?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' })
+    el?.focus({ preventScroll: true })
+    setJumpTo(null)
+  }, [jumpTo, box, lines])
   const toggleGroup = (p) => setCollapsed((prev) => {
     const next = new Set(prev)
     next.has(p) ? next.delete(p) : next.add(p)
@@ -324,6 +363,13 @@ function Page({ ctx }) {
         }, h('i', { style: { background: colorOf(a) } }), a))),
     data?.truncated?.length ? h('div', { className: 'gt-banner', role: 'status' }, t('table.truncated', { limit: 1000, statuses: truncated })) : null,
     staleError ? h('div', { className: 'gt-banner', role: 'status' }, t('table.staleError', { message: error })) : null,
+    data && view.length && attention.length ? h('section', { className: 'gt-attn', 'aria-labelledby': 'gt-attn-title' },
+      h('h2', { id: 'gt-attn-title' }, t('attention.title', { count: attention.length })),
+      h('ul', null, attention.map((item) => h('li', { key: item.task.id },
+        h('button', { type: 'button', onClick: () => jump(item.task), title: t('attention.show', { title: item.task.title }) },
+          h('span', { className: `gt-kind ${item.kind}` }, t(`attention.kind.${item.kind}`)),
+          h('b', null, item.task.title),
+          h('span', null, [item.task.project, item.task.agent, attentionText(item, byId, now)].filter(Boolean).join(' · '))))))) : null,
     !data && error ? h('div', { className: 'gt-empty', role: 'alert' }, t('table.error', { message: error }))
       : !data ? h('div', { className: 'gt-empty' }, t('table.loading'))
       : !view.length ? h('div', { className: 'gt-empty' }, t('table.empty'))

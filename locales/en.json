@@ -84,5 +84,21 @@
     "collapse": "Collapse {project} ({progress})",
     "expand": "Expand {project} ({progress})"
   },
+  "attention": {
+    "title": "{count, plural, one {Needs attention (# task)} other {Needs attention (# tasks)}}",
+    "show": "Show {title} on the chart",
+    "kind": {
+      "failed": "Failed",
+      "blocked": "Blocked",
+      "stale": "Stalled",
+      "queued": "Queued"
+    },
+    "detail": {
+      "failed": "stopped {duration} ago",
+      "blocked": "blocked for {duration}",
+      "stale": "no update for {duration}",
+      "queued": "waiting in the queue for {duration}"
+    }
+  },
   "note": "Read only. A bar runs from the task's start to its last update (up to now while it is open): this is elapsed time, not the time an agent spent working. A pale strip before a bar is the wait in the queue. Arrows link a task to the tasks that depend on it. Shaded areas: 10 pm to 6 am. A row with no bar is a task outside the period: an older task another one depends on (‹), or a scheduled task that starts later (›)."
 }
