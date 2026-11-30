@@ -5,7 +5,7 @@ import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 import {
   HOUR, MIN, NO_AGENT, assignColors, splitDuration, buildSegments, fitPxPerHour, layout,
-  buildBreaks, buildTicks, buildNights, buildArrows, selectRows, rowNote,
+  buildBreaks, buildTicks, buildNights, buildArrows, selectRows, rowNote, groupRows,
 } from './timeline.js'
 
 const h = React.createElement
@@ -14,6 +14,8 @@ const ROUTE = '/gantt'
 const ROW = 32
 const BAR_H = 18
 const POLL_MS = 30_000
+/** sessionStorage key of the collapsed project groups (kept for the browser session only). */
+const COLLAPSED_KEY = 'timon-gantt.collapsed'
 /** Room, in px, a row label needs beside a bar before it is drawn over the bar instead. */
 const NOTE_ROOM = 200
 const STATUSES = ['PENDING', 'IN_PROGRESS', 'DONE', 'BLOCKED']
@@ -82,6 +84,17 @@ function noteText(note, status) {
   return parts.join(' · ')
 }
 
+function readCollapsed() {
+  try {
+    const list = JSON.parse(window.sessionStorage.getItem(COLLAPSED_KEY) || '[]')
+    return new Set(Array.isArray(list) ? list.filter((p) => typeof p === 'string') : [])
+  } catch { return new Set() }
+}
+
+function saveCollapsed(set) {
+  try { window.sessionStorage.setItem(COLLAPSED_KEY, JSON.stringify([...set])) } catch { /* storage unavailable: kept in memory only */ }
+}
+
 const unique = (rows, key) => [...new Set(rows.map((r) => r[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b))
 
 /* ─────────────────────────── Styles ─────────────────────────── */
@@ -109,6 +122,15 @@ const css = `
 .gt-label .gt-proj{font-size:11px;font-weight:600;flex:0 1 auto;min-width:0;max-width:30%;overflow:hidden;text-overflow:ellipsis;padding:1px 6px;border-radius:4px;background:hsl(var(--muted));color:hsl(var(--muted-foreground))}
 .gt-label span{font-size:11px;color:hsl(var(--muted-foreground));flex:0 1 auto;min-width:0;max-width:30%;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:760px){.gt-label .gt-proj{display:none}}
+.gt-group{font-weight:600;background:hsl(var(--muted) / .6)}
+.gt-group button{font:inherit;display:flex;align-items:center;gap:8px;flex:1;min-width:0;padding:0;border:0;background:none;color:hsl(var(--foreground));cursor:pointer;text-align:left}
+.gt-group button:focus-visible{outline:2px solid hsl(var(--foreground));outline-offset:2px}
+.gt-group .gt-chev{flex:none;width:10px;font-size:10px;color:hsl(var(--muted-foreground))}
+.gt-group .gt-gname{flex:1 1 auto;min-width:0;max-width:none;overflow:hidden;text-overflow:ellipsis;font-size:13px;color:hsl(var(--foreground))}
+.gt-group .gt-gcount{flex:none;max-width:none;font-weight:400}
+.gt-group .gt-progress{flex:none;max-width:none;width:48px;height:6px;border-radius:3px;background:hsl(var(--border));overflow:hidden}
+.gt-group .gt-progress > div{height:100%;background:#16a34a}
+.gt-grouprow{background:hsl(var(--muted) / .6)}
 .gt-canvas{position:relative;flex:none}
 .gt-ruler{height:40px;position:sticky;top:0;z-index:4;background:hsl(var(--background));border-bottom:1px solid hsl(var(--border))}
 .gt-tick{position:absolute;top:0;bottom:0;border-left:1px solid hsl(var(--border));font-size:11px;padding:3px 0 0 4px;color:hsl(var(--muted-foreground));white-space:nowrap}
@@ -132,6 +154,23 @@ const css = `
 .gt-note{font-size:12px;color:hsl(var(--muted-foreground));margin:0}
 `
 
+/** The header line of a project group: a button that folds or unfolds it, with its progress. */
+function groupLabel(group, onToggle) {
+  const name = group.project || t('group.none')
+  const progress = t('group.progress', { done: group.done, total: group.total })
+  const pct = group.total ? Math.round((group.done / group.total) * 100) : 0
+  return h('div', { key: group.id, className: 'gt-label gt-group', title: `${name} · ${progress}` },
+    h('button', {
+      type: 'button', 'aria-expanded': !group.collapsed, onClick: () => onToggle(group.project),
+      'aria-label': t(group.collapsed ? 'group.expand' : 'group.collapse', { project: name, progress }),
+    },
+    h('span', { className: 'gt-chev', 'aria-hidden': true }, group.collapsed ? '▶' : '▼'),
+    h('span', { className: 'gt-gname' }, name),
+    h('span', { className: 'gt-gcount' }, progress),
+    h('span', { className: 'gt-progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': group.total, 'aria-valuenow': group.done, 'aria-label': progress },
+      h('div', { style: { width: `${pct}%` } }))))
+}
+
 const GanttIcon = ({ className }) => h('svg', { className, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
   h('path', { d: 'M4 5v14' }), h('rect', { x: 7, y: 5, width: 8, height: 3.5, rx: 1 }), h('rect', { x: 10, y: 10.5, width: 9, height: 3.5, rx: 1 }), h('rect', { x: 7, y: 16, width: 6, height: 3, rx: 1 }))
 
@@ -152,6 +191,7 @@ function Page({ ctx }) {
   const scrolledFor = React.useRef('')
   const requestId = React.useRef(0)
   const [focusId, setFocusId] = React.useState('')
+  const [collapsed, setCollapsed] = React.useState(readCollapsed)
 
   // Several requests can overlap (a poll and a click on Refresh): only the latest one is kept.
   const load = React.useCallback(async () => {
@@ -205,6 +245,15 @@ function Page({ ctx }) {
     return selectRows(all, { from, now, keep })
   }, [all, spanHours, project, agent, statuses, now])
   const drawn = React.useMemo(() => view.filter((task) => !task.off), [view])
+  // The lines of the chart: a header per project, followed by its tasks unless the group is collapsed.
+  const lines = React.useMemo(() => groupRows(view, collapsed), [view, collapsed])
+  const shown = React.useMemo(() => lines.filter((line) => !line.group), [lines])
+  const toggleGroup = (p) => setCollapsed((prev) => {
+    const next = new Set(prev)
+    next.has(p) ? next.delete(p) : next.add(p)
+    saveCollapsed(next)
+    return next
+  })
 
   // Time axis.
   const t0 = spanHours ? now - spanHours * HOUR : Math.min(now - HOUR, ...drawn.map((task) => task.start))
@@ -218,7 +267,7 @@ function Page({ ctx }) {
   const breaks = buildBreaks(segments, x, drawn)
   const ticks = buildTicks(segments, pxPerHour)
   const nights = buildNights(segments)
-  const arrows = buildArrows(view, x, { row: ROW, barHalf: BAR_H / 2 })
+  const arrows = buildArrows(lines, x, { row: ROW, barHalf: BAR_H / 2 })
 
   // Show the present (the right end) when the data arrives or the axis changes, not at every poll.
   const axisKey = `${span}|${zoom}|${compress}|${hideMirror}`
@@ -230,15 +279,16 @@ function Page({ ctx }) {
   }, [box, data, axisKey])
 
   const toggleStatus = (s) => setStatuses((prev) => { const next = new Set(prev); next.has(s) ? next.delete(s) : next.add(s); return next })
-  const bodyH = Math.max(view.length, 1) * ROW
-  // One tab stop for the whole chart: the arrow keys move between the bars.
-  const rovingId = view.some((task) => task.id === focusId) ? focusId : view[0]?.id
+  const bodyH = Math.max(lines.length, 1) * ROW
+  // One tab stop for the whole chart: the arrow keys move between the bars of the open groups.
+  const rovingId = shown.some((task) => task.id === focusId) ? focusId : shown[0]?.id
   const moveFocus = (e) => {
     const step = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[e.key]
     if (step === undefined) return
     e.preventDefault()
-    const at = view.findIndex((task) => task.id === e.currentTarget.dataset.task)
-    const next = view[Math.min(view.length - 1, Math.max(0, step === Infinity ? view.length - 1 : step === -Infinity ? 0 : at + step))]
+    const at = shown.findIndex((task) => task.id === e.currentTarget.dataset.task)
+    const next = shown[Math.min(shown.length - 1, Math.max(0, step === Infinity ? shown.length - 1 : step === -Infinity ? 0 : at + step))]
+    if (!next) return
     box?.querySelector(`[data-task="${CSS.escape(next.id)}"]`)?.focus()
   }
   // In "all projects" mode every row names its project, so same-named tasks of two projects can be told apart.
@@ -281,7 +331,7 @@ function Page({ ctx }) {
         h('div', { className: 'gt-inner' },
           h('div', { className: 'gt-labels' },
             h('div', { className: 'gt-head' }, t('table.head')),
-            view.map((task) => h('div', { key: task.id, className: 'gt-label', title: task.project ? `${task.project} · ${task.title}` : task.title },
+            lines.map((task) => task.group ? groupLabel(task, toggleGroup) : h('div', { key: task.id, className: 'gt-label', title: task.project ? `${task.project} · ${task.title}` : task.title },
               h('i', { style: { background: colorOf(task.agent) } }), task.project ? h('span', { className: 'gt-proj', title: task.project }, task.project) : null, h('b', null, task.title), task.agent ? h('span', null, task.agent) : null))),
           h('div', { className: 'gt-canvas', style: { width } },
             h('div', { className: 'gt-ruler' },
@@ -291,11 +341,12 @@ function Page({ ctx }) {
             breaks.map((b) => h('div', { key: `b${b.left}`, className: 'gt-break', style: { left: b.left, width: b.width }, title: t(b.busy ? 'break.titleBusy' : 'break.title', { idle: duration(b.idle) }) },
               h('span', null, t('break.label', { idle: duration(b.idle) })))),
             h('div', { className: 'gt-rows', style: { height: bodyH } },
-              view.map((task, i) => h('div', { key: `r${task.id}`, className: 'gt-rowbg', style: { top: i * ROW } })),
+              lines.map((line, i) => h('div', { key: `r${line.id}`, className: `gt-rowbg${line.group ? ' gt-grouprow' : ''}`, style: { top: i * ROW } })),
               h('svg', { className: 'gt-arrows', width, height: bodyH, 'aria-hidden': true },
                 h('defs', null, h('marker', { id: 'gt-head', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto' }, h('path', { d: 'M0 0 8 4 0 8Z', fill: '#64748b' }))),
                 arrows.map((a) => h('path', { key: a.key, d: a.d, fill: 'none', stroke: '#64748b', strokeWidth: 1, opacity: 0.7, markerEnd: 'url(#gt-head)' }))),
-              view.map((task, i) => {
+              lines.map((task, i) => {
+                if (task.group) return null
                 const note = noteText(rowNote(task, byId), task.status)
                 const text = note ? `${note}\n${describe(task, now)}` : describe(task, now)
                 const focus = {

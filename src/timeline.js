@@ -278,3 +278,30 @@ export function rowNote(task, byId) {
   if (task.off === 'after') return { off: 'after', at: task.scheduledAt, dep }
   return dep ? { off: null, dep } : null
 }
+
+/**
+ * The rows grouped by project, as the lines of the chart: for each project (alphabetical, tasks without a project
+ * last), a header `{ group: true, id, project, done, total, collapsed }` followed by its tasks in the order of
+ * `rows`, unless the project is in `collapsed`. `done` / `total` count the project's rows (a row without a bar
+ * included). `project` is '' for the tasks without one; `id` is `group:<project>`, distinct from any task id.
+ */
+export function groupRows(rows, collapsed = new Set()) {
+  const groups = new Map()
+  for (const task of rows) {
+    const key = task.project || ''
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(task)
+  }
+  const keys = [...groups.keys()].sort((a, b) => (a === '') - (b === '') || a.localeCompare(b))
+  const lines = []
+  for (const project of keys) {
+    const tasks = groups.get(project)
+    const shut = collapsed.has(project)
+    lines.push({
+      group: true, id: `group:${project}`, project, deps: [], collapsed: shut,
+      done: tasks.filter((task) => task.status === 'DONE').length, total: tasks.length,
+    })
+    if (!shut) lines.push(...tasks)
+  }
+  return lines
+}

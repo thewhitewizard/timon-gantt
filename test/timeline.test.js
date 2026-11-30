@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   HOUR, MIN, BREAK_W, AGENT_PALETTE, assignColors, splitDuration, buildSegments, fitPxPerHour, layout,
-  buildBreaks, buildTicks, buildNights, buildArrows, offRange, selectRows, blockingDep, rowNote,
+  buildBreaks, buildTicks, buildNights, buildArrows, offRange, selectRows, blockingDep, rowNote, groupRows,
 } from '../src/timeline.js'
 
 const NOW = Date.parse('2026-11-23T12:00:00Z')
@@ -203,4 +203,44 @@ test('rowNote describes off-range rows and the blocking dependency, as data only
 test('no arrow goes to or from a row without a bar', () => {
   const rows = [{ ...task('p', -60, -50), off: 'before' }, { ...task('c', -2, -1, { deps: ['p'] }), off: null }]
   assert.deepEqual(buildArrows(rows, (t) => t / HOUR, { row: 32 }), [])
+})
+
+test('groupRows: a header per project (alphabetical, no project last) with done / total counts', () => {
+  const rows = [
+    task('a', -3, -2, { project: 'zeta', status: 'DONE' }),
+    task('b', -2, -1, { project: 'alpha', status: 'PENDING' }),
+    task('c', -2, -1, { status: 'DONE' }),
+    task('d', -1, 0, { project: 'zeta', status: 'IN_PROGRESS' }),
+    task('e', -1, 0, { project: 'alpha', status: 'DONE' }),
+  ]
+  const lines = groupRows(rows)
+  assert.deepEqual(lines.map((l) => l.id), ['group:alpha', 'b', 'e', 'group:zeta', 'a', 'd', 'group:', 'c'])
+  const heads = lines.filter((l) => l.group)
+  assert.deepEqual(heads.map((g) => [g.project, g.done, g.total, g.collapsed]), [['alpha', 1, 2, false], ['zeta', 1, 2, false], ['', 1, 1, false]])
+})
+
+test('groupRows: a collapsed project keeps its header and counts but hides its tasks', () => {
+  const rows = [
+    task('a', -3, -2, { project: 'p', status: 'DONE' }),
+    task('b', -2, -1, { project: 'p', status: 'DONE' }),
+    task('c', -2, -1, { project: 'q', status: 'BLOCKED' }),
+  ]
+  const lines = groupRows(rows, new Set(['p']))
+  assert.deepEqual(lines.map((l) => l.id), ['group:p', 'group:q', 'c'])
+  assert.deepEqual([lines[0].done, lines[0].total, lines[0].collapsed], [2, 2, true])
+  assert.deepEqual(groupRows([]), [])
+})
+
+test('groupRows: arrows skip headers and collapsed tasks, and keep the right row offsets', () => {
+  const rows = [
+    task('a', -3, -2, { project: 'p', status: 'DONE' }),
+    task('b', -1, 0, { project: 'p', deps: ['a'] }),
+    task('c', -1, 0, { project: 'q', deps: ['a'] }),
+  ]
+  const x = (t) => (t - NOW) / MIN
+  const open = buildArrows(groupRows(rows), x, { row: 10 })
+  assert.deepEqual(open.map((a) => a.key), ['a>b', 'a>c'])
+  // a is line 1 (after the header of p): its arrows start at y = 15.
+  assert.ok(open.every((a) => a.d.startsWith(`M${x(rows[0].end)} 15`)))
+  assert.deepEqual(buildArrows(groupRows(rows, new Set(['p'])), x, { row: 10 }), [])
 })
