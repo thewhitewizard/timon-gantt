@@ -12,8 +12,8 @@ with dependency arrows and a colour per agent](docs/screenshot.png)
   which dependency holds it back.
 - **Off-range rows**: an older task that a task of the period depends on stays in the chart as a muted text row
   (`‹ Done · Oct 23 – 29`), and a task scheduled for later shows `Starts later · … ›` instead of a bar.
-- **One soft colour per agent**, shown on its bars and on a round avatar with its initials (click an agent chip to
-  filter on it). The palette is tuned for Timon's light and dark themes. The status is in the bar style: solid with
+- **One soft colour per agent**, shown on its bars and on a round avatar: the agent's Timon picture when it has one,
+  else its initials on its colour (click an agent chip to filter on it). The palette is tuned for Timon's light and dark themes. The status is in the bar style: solid with
   a darker left edge = done, striped = in progress, pale and dashed = pending, amber ring around the bar = blocked.
 - **Grafana-style period picker**: last 5, 15, 30 minutes, 1, 6, 12, 24 hours, 2, 7, 30 days, or all history.
 - **Scales**: *Fit* (the drawn time fills the page, the default) or a fixed *Tight*, *Normal* or *Wide*.
@@ -69,15 +69,20 @@ You can also build a package and install that: `npm pack`, then `timon plugin ad
 
 ## Permissions
 
-- `kanban:read`: list the tasks the signed-in user is allowed to see. Nothing is written; no settings, no network
-  access, no storage.
+- `kanban:read`: list the tasks the signed-in user is allowed to see.
+- `agents:read`: list the agents' names and the head each one picked (picture, emoji or mascot), to show an agent's
+  picture only where Timon does. The picture itself is read by the page from Timon's own agent list, with the
+  signed-in user's rights, and loaded from Timon (`/api/uploads/…`); any other address is ignored.
+
+Nothing is written; no settings, no outside network access, no storage.
 
 ## Development
 
 ```sh
 npm install
 npm run build     # src/client.js + locales/*.json  ->  lib/client.js (esbuild)
-npm test          # the time-axis maths (src/timeline.js), the colour tokens (src/theme.js) and the server half
+npm test          # the time-axis maths (src/timeline.js), the colour tokens (src/theme.js), the agent pictures
+                  # (src/avatars.js) and the server half
 timon plugin check .
 ```
 
@@ -101,8 +106,8 @@ timon plugin check .
 - The project filter uses the project stored on the task; a task whose project only comes from its agent has none.
 - Timon has no "failed" status: a failed task is BLOCKED like a task stuck behind a dependency. The panel tells
   them apart by whether an unfinished dependency holds the task back.
-- Avatars show initials, not the agent's picture in Timon: reading it needs the `agents:read` permission, which this
-  plugin does not ask for.
+- An agent that picked an emoji or a mascot as its head in Timon keeps its initials here: the page draws neither.
+  A picture that cannot be read or loaded falls back to the initials too.
 - Agent colours are stable for a given set of agents; adding an agent can move the colour of one that collided.
 
 ## Licence

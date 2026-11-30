@@ -8,6 +8,7 @@ import {
   buildBreaks, buildTicks, buildNights, buildArrows, selectRows, rowNote, groupRows, needsAttention, blockingDep,
 } from './timeline.js'
 import { initials, themeCss, toneClass } from './theme.js'
+import { agentPictures, avatarModes } from './avatars.js'
 
 const h = React.createElement
 const t = createTranslator({ en, fr })
@@ -140,6 +141,8 @@ ${themeCss()}
 .gt-fillbar.st-BLOCKED{box-shadow:inset 3px 0 0 var(--gt-ink),0 0 0 2px var(--gt-blocked)}
 .gt-av{flex:none;box-sizing:border-box;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--gt-fill);color:var(--gt-ink);font-size:11px;font-weight:600;letter-spacing:.02em;line-height:1}
 .gt-av.sm{width:20px;height:20px;font-size:9px}
+.gt-av.pic{overflow:hidden;box-shadow:0 0 0 1px hsl(var(--border))}
+.gt-av img{width:100%;height:100%;object-fit:cover;display:block}
 .gt-box{overflow:auto;border:1px solid hsl(var(--border));border-radius:12px;max-height:calc(100vh - 290px);background:${SURFACE}}
 .gt-inner{display:flex}
 .gt-labels{position:sticky;left:0;z-index:5;flex:none;width:var(--gt-label);border-right:1px solid hsl(var(--border));background:${SURFACE}}
@@ -203,9 +206,19 @@ ${themeCss()}
 .gt-attn .gt-adetail{font-size:12px;color:hsl(var(--muted-foreground));flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 `
 
-/** A small round avatar: the agent's initials on its tone (Timon's own picture needs a permission the plugin lacks). */
-const avatar = (name, tone, small = false) =>
-  h('span', { className: `gt-av${small ? ' sm' : ''} ${toneClass(tone)}`, 'aria-hidden': true }, initials(name))
+/**
+ * A small round avatar: the agent's Timon picture when it has one, else its initials on its tone. A picture that
+ * fails to load falls back to the initials. Decorative: the agent's name is always written next to it.
+ */
+function Avatar({ name, tone, src, small = false }) {
+  const [failed, setFailed] = React.useState('')
+  const picture = src && failed !== src ? src : ''
+  return h('span', { className: `gt-av${small ? ' sm' : ''}${picture ? ' pic' : ''} ${toneClass(tone)}`, 'aria-hidden': true },
+    picture
+      ? h('img', { src: picture, alt: '', loading: 'lazy', decoding: 'async', draggable: false, referrerPolicy: 'no-referrer', onError: () => setFailed(picture) })
+      : initials(name))
+}
+const avatar = (name, tone, src, small = false) => h(Avatar, { name, tone, src, small })
 
 const Chevron = ({ shut }) => h('svg', { className: `gt-chev${shut ? ' shut' : ''}`, viewBox: '0 0 12 12', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
   h('path', { d: 'M3 4.5 6 7.5 9 4.5' }))
@@ -263,6 +276,19 @@ function Page({ ctx }) {
       if (mine === requestId.current) setError(String(e?.message || e))
     }
   }, [ctx, hideMirror])
+  // Agent pictures, read once per visit: Timon's agent list gives the picture, the plugin's route the chosen head.
+  // Optional: any failure leaves the initials.
+  const [pictures, setPictures] = React.useState(() => new Map())
+  React.useEffect(() => {
+    let live = true
+    const json = (call) => Promise.resolve().then(call).then((res) => (res?.ok ? res.json() : null)).catch(() => null)
+    Promise.all([
+      json(() => fetch('/api/agents', { credentials: 'same-origin', cache: 'no-store' })),
+      json(() => ctx.api('/agents', { cache: 'no-store' })),
+    ]).then(([agents, modes]) => { if (live) setPictures(agentPictures(agents, avatarModes(modes))) })
+    return () => { live = false }
+  }, [ctx])
+
   React.useEffect(() => {
     load()
     const poll = () => { if (document.visibilityState !== 'hidden') load() }
@@ -379,7 +405,7 @@ function Page({ ctx }) {
       task.agent ? h('span', { key: 'a' }, task.agent) : null,
     ].filter(Boolean)
     return h('div', { key: task.id, className: 'gt-label', title: [task.title, task.agent, task.project].filter(Boolean).join(' · ') },
-      avatar(task.agent || '', toneOf(task.agent)),
+      avatar(task.agent || '', toneOf(task.agent), pictures.get(task.agent)),
       h('div', { className: 'gt-ltext' },
         h('b', { className: 'gt-ltitle' }, task.title),
         meta.length ? h('div', { className: 'gt-lmeta' }, meta) : null))
@@ -414,7 +440,7 @@ function Page({ ctx }) {
         h('button', {
           key: a, type: 'button', className: 'gt-chip', 'aria-pressed': agent === a, onClick: () => setAgent(agent === a ? '' : a),
           title: agent === a ? t('legend.showAll') : t('legend.filterOn', { agent: a }),
-        }, avatar(a, toneOf(a), true), a))) : null,
+        }, avatar(a, toneOf(a), pictures.get(a), true), a))) : null,
     data?.truncated?.length ? h('div', { className: 'gt-banner', role: 'status' }, t('table.truncated', { limit: 1000, statuses: truncated })) : null,
     staleError ? h('div', { className: 'gt-banner', role: 'status' }, t('table.staleError', { message: error })) : null,
     data && view.length && attention.length ? h('section', { className: 'gt-attn', 'aria-labelledby': 'gt-attn-title' },
