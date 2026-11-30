@@ -20,8 +20,10 @@ with dependency arrows](docs/screenshot.png)
   Colour is kept for the bars and for what needs attention.
 - **One deep, muted colour per project**, shared by its bars and its group's progress bar. The status is in the bar
   style: solid = done, light tint with an outline = in progress, outline only = pending, amber outline = blocked.
-- **Agents in their own column**, with their Timon picture when they have one, else their initials on a neutral disc
-  (in *Filters*, click an agent chip to filter on it).
+- **The team of each row in its own column**: every agent of the chain side by side (the one who started it first,
+  up to four, then `+n`), with the name of the first one. Each shows its Timon picture when it has one, else its
+  initials on a neutral disc. While a chain is open, the agent of its current step is ringed in blue. Filtering on an
+  agent (in *Filters*, or with its chip) keeps every chain it worked on.
 - **Now** is a thin blue line with the current time in the header. The ruler has two rows: the day, then the hours.
 - **Grafana-style period picker**: last 5, 15, 30 minutes, 1, 6, 12, 24 hours, 2, 7, 30 days, or all history.
 - **Scales**: *Fit* (the drawn time fills the page, the default) or a fixed *Tight*, *Normal* or *Wide*.

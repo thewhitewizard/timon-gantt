@@ -33,9 +33,11 @@ const COLLAPSED_KEY = 'timon-gantt.collapsed'
 /** Room, in px, a row label needs beside a bar before it is drawn over the bar instead. */
 const NOTE_ROOM = 200
 /** Width of the label column: narrow screens, normal screens, wide screens (from 1280 px). */
-const LABEL_W = { narrow: 220, normal: 420, wide: 500 }
-/** Width of the agent column inside the label column (avatar and name). */
-const WHO_W = { narrow: 24, normal: 132, wide: 150 }
+const LABEL_W = { narrow: 220, normal: 460, wide: 540 }
+/** Width of the agent column inside the label column (the chain's avatars and the name of its first agent). */
+const WHO_W = { narrow: 28, normal: 190, wide: 210 }
+/** Most avatars drawn side by side in a row; the others are counted in a "+n". */
+const STACK_MAX = 4
 const STATUSES = ['PENDING', 'IN_PROGRESS', 'DONE', 'BLOCKED']
 const SPANS = [
   { id: '5m', hours: 5 / 60 }, { id: '15m', hours: 15 / 60 }, { id: '30m', hours: 30 / 60 },
@@ -201,8 +203,13 @@ ${themeCss()}
 .gt-label{box-sizing:border-box;height:${ROW}px;display:flex;align-items:center;gap:12px;padding:0 16px;overflow:hidden;border-bottom:1px solid hsl(var(--border) / .3)}
 .gt-ltitle{flex:1;min-width:0;font-size:13px;font-weight:450;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .gt-who{flex:none;width:var(--gt-who);display:flex;align-items:center;gap:8px;min-width:0;font-size:12.5px;color:hsl(var(--foreground) / .85);white-space:nowrap}
-.gt-who span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:760px){.gt-who span,.gt-head span:last-child{display:none}.gt-wrap{--gt-who:24px}.gt-label{padding:0 10px}}
+.gt-name{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.gt-stack{flex:none;display:flex;align-items:center}
+.gt-stack .gt-av{position:relative;box-shadow:0 0 0 2px ${SURFACE}}
+.gt-stack .gt-av + .gt-av{margin-left:-7px}
+.gt-stack .gt-av.now{box-shadow:0 0 0 2px ${SURFACE},0 0 0 3.5px var(--gt-now)}
+.gt-more{margin-left:4px;font-size:11px;font-weight:500;color:hsl(var(--muted-foreground));font-variant-numeric:tabular-nums}
+@media (max-width:760px){.gt-name,.gt-more,.gt-head span:last-child{display:none}.gt-stack .gt-av + .gt-av{display:none}.gt-label{padding:0 10px}}
 .gt-group{border-bottom-color:hsl(var(--border) / .7)}
 .gt-group button{font:inherit;display:flex;align-items:center;gap:10px;flex:1;min-width:0;height:100%;padding:0;border:0;background:none;color:hsl(var(--foreground));cursor:pointer;text-align:left}
 .gt-group button:focus-visible{outline:2px solid hsl(var(--foreground) / .7);outline-offset:-2px}
@@ -278,15 +285,15 @@ ${themeCss()}
  * A small round avatar: the agent's Timon picture when it has one, else its initials on a neutral disc. A picture that
  * fails to load falls back to the initials. Decorative: the agent's name is always written next to it.
  */
-function Avatar({ name, src, small = false }) {
+function Avatar({ name, src, small = false, extra = '' }) {
   const [failed, setFailed] = React.useState('')
   const picture = src && failed !== src ? src : ''
-  return h('span', { className: `gt-av${small ? ' sm' : ''}${picture ? ' pic' : ''}`, 'aria-hidden': true },
+  return h('span', { className: `gt-av${small ? ' sm' : ''}${picture ? ' pic' : ''}${extra ? ` ${extra}` : ''}`, 'aria-hidden': true },
     picture
       ? h('img', { src: picture, alt: '', loading: 'lazy', decoding: 'async', draggable: false, referrerPolicy: 'no-referrer', onError: () => setFailed(picture) })
       : initials(name))
 }
-const avatar = (name, src, small = false) => h(Avatar, { name, src, small })
+const avatar = (name, src, small = false, extra = '') => h(Avatar, { name, src, small, extra })
 
 const Chevron = ({ shut }) => h('svg', { className: `gt-chev${shut ? ' shut' : ''}`, viewBox: '0 0 12 12', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
   h('path', { d: 'M3 4.5 6 7.5 9 4.5' }))
@@ -514,10 +521,21 @@ function Page({ ctx }) {
   const truncated = (data?.truncated || []).map((s) => t(`status.${s}`)).join(', ')
 
   // A row's label: the title, then the agent who did the work (avatar and name). The group names the project.
-  const rowLabel = (c) =>
-    h('div', { key: c.id, className: 'gt-label', title: [c.title, (c.agents || [c.agent]).filter(Boolean).join(', '), c.project].filter(Boolean).join(' · ') },
+  // The agents of a chain, side by side (the one who started it first); while the chain is open, the agent of its
+  // current step is ringed in the "now" blue.
+  const rowLabel = (c) => {
+    const team = (c.agents && c.agents.length ? c.agents : [c.agent]).filter(Boolean)
+    const steps = c.steps || []
+    const current = c.open && steps.length ? steps[steps.length - 1].agent : null
+    const drawn = team.slice(0, STACK_MAX)
+    return h('div', { key: c.id, className: 'gt-label', title: [c.title, team.join(', '), c.project].filter(Boolean).join(' · ') },
       h('span', { className: 'gt-ltitle' }, c.title),
-      h('span', { className: 'gt-who' }, c.agent ? avatar(c.agent, pictures.get(c.agent)) : null, h('span', null, c.agent || '')))
+      h('span', { className: 'gt-who' },
+        drawn.length ? h('span', { className: 'gt-stack' },
+          drawn.map((a) => h(React.Fragment, { key: a }, avatar(a, pictures.get(a), false, a === current ? 'now' : ''))),
+          team.length > STACK_MAX ? h('span', { className: 'gt-more' }, `+${team.length - STACK_MAX}`) : null) : null,
+        h('span', { className: 'gt-name' }, c.agent || '')))
+  }
 
   // One chain: a light envelope from its start to its end, a solid segment per step, a label after it.
   const chainBar = (c, i) => {
