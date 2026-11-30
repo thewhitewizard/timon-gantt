@@ -8,7 +8,10 @@ with dependency arrows and a colour per agent](docs/screenshot.png)
 
 - **One bar per task**, from its creation (or first start, when Timon reports it) to its last update, or to *now*
   while it is open. A pale strip before a bar is the time the task waited in the queue.
-- **Dependency arrows** from a task to the tasks that depend on it.
+- **Dependency arrows** from a task to the tasks that depend on it. A pending or blocked task says in its row
+  which dependency holds it back.
+- **Off-range rows**: an older task that a task of the period depends on stays in the chart as a muted text row
+  (`‹ Done · Oct 23 – 29`), and a task scheduled for later shows `Starts later · … ›` instead of a bar.
 - **One colour per agent** (click an agent chip to filter on it); the status is in the bar style: solid = done,
   striped = in progress, pale = pending, orange ring around the bar = blocked.
 - **Grafana-style period picker**: last 5, 15, 30 minutes, 1, 6, 12, 24 hours, 2, 7, 30 days, or all history.

@@ -5,7 +5,7 @@ import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 import {
   HOUR, MIN, NO_AGENT, assignColors, splitDuration, buildSegments, fitPxPerHour, layout,
-  buildBreaks, buildTicks, buildNights, buildArrows,
+  buildBreaks, buildTicks, buildNights, buildArrows, selectRows, rowNote,
 } from './timeline.js'
 
 const h = React.createElement
@@ -14,6 +14,8 @@ const ROUTE = '/gantt'
 const ROW = 32
 const BAR_H = 18
 const POLL_MS = 30_000
+/** Room, in px, a row label needs beside a bar before it is drawn over the bar instead. */
+const NOTE_ROOM = 200
 const STATUSES = ['PENDING', 'IN_PROGRESS', 'DONE', 'BLOCKED']
 const SPANS = [
   { id: '5m', hours: 5 / 60 }, { id: '15m', hours: 15 / 60 }, { id: '30m', hours: 30 / 60 },
@@ -33,6 +35,7 @@ function formatter(kind) {
     const options = {
       when: { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' },
       day: { weekday: 'short', day: 'numeric', month: 'short' },
+      date: { day: 'numeric', month: 'short' },
       time: { hour: '2-digit', minute: '2-digit' },
     }[kind]
     formatters.set(key, new Intl.DateTimeFormat(locale, options))
@@ -59,6 +62,24 @@ function describe(task, now) {
     ? t('bar.openSince', { duration: duration(now - task.start) })
     : t('bar.closed', { when: when(task.end), duration: duration(task.end - task.start) }))
   return lines.join('\n')
+}
+
+function dateRange(from, to) {
+  const f = formatter('date')
+  if (typeof f.formatRange === 'function') return f.formatRange(from, Math.max(from, to))
+  const a = f.format(from)
+  const b = f.format(to)
+  return a === b ? a : `${a} – ${b}`
+}
+
+/** The plain-text label of a row (see `rowNote`): where an off-range task lies, and what blocks it. */
+function noteText(note, status) {
+  if (!note) return ''
+  const parts = []
+  if (note.off === 'before') parts.push(t('row.before', { status: t(`status.${note.status}`), range: dateRange(note.from, note.to) }))
+  if (note.dep) parts.push(t(status === 'BLOCKED' ? 'row.blockedBy' : 'row.waitingFor', { title: note.dep.title, status: t(`status.${note.dep.status}`) }))
+  if (note.off === 'after') parts.push(t('row.after', { when: formatter('when').format(note.at) }))
+  return parts.join(' · ')
 }
 
 const unique = (rows, key) => [...new Set(rows.map((r) => r[key]).filter(Boolean))].sort((a, b) => a.localeCompare(b))
@@ -101,6 +122,9 @@ const css = `
 .gt-task:focus-visible{outline:2px solid hsl(var(--foreground));outline-offset:2px}
 .gt-task.live{background-image:linear-gradient(110deg,rgb(255 255 255 / .25) 25%,transparent 25% 50%,rgb(255 255 255 / .25) 50% 75%,transparent 75%);background-size:14px 14px}
 .gt-queue{position:absolute;z-index:2;height:4px;border-radius:2px;opacity:.35}
+.gt-off{position:absolute;z-index:2;height:${ROW}px;display:flex;align-items:center;font-size:12px;font-style:italic;color:hsl(var(--muted-foreground));white-space:nowrap;overflow:hidden;max-width:min(420px,90%)}
+.gt-off span{overflow:hidden;text-overflow:ellipsis}
+.gt-off:focus-visible{outline:2px solid hsl(var(--foreground));outline-offset:-2px}
 .gt-now{position:absolute;top:0;bottom:0;z-index:3;border-left:2px solid #dc2626}
 .gt-arrows{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 .gt-empty{padding:30px;text-align:center;color:hsl(var(--muted-foreground))}
@@ -172,23 +196,26 @@ function Page({ ctx }) {
   const now = data?.now || Date.now()
   const spanHours = SPANS.find((s) => s.id === span)?.hours || 0
 
+  // Rows: the tasks of the period, plus the older tasks they depend on. A row whose task lies outside the period
+  // (`off`) has no bar, only a plain-text label; `drawn` are the rows with a bar, which shape the time axis.
+  const byId = React.useMemo(() => new Map(all.map((task) => [task.id, task])), [all])
   const view = React.useMemo(() => {
     const from = spanHours ? now - spanHours * HOUR : null
-    return all.filter((task) =>
-      statuses.has(task.status) && (!project || task.project === project) && (!agent || task.agent === agent) &&
-      (from === null || task.end >= from))
+    const keep = (task) => statuses.has(task.status) && (!project || task.project === project) && (!agent || task.agent === agent)
+    return selectRows(all, { from, now, keep })
   }, [all, spanHours, project, agent, statuses, now])
+  const drawn = React.useMemo(() => view.filter((task) => !task.off), [view])
 
   // Time axis.
-  const t0 = spanHours ? now - spanHours * HOUR : Math.min(now - HOUR, ...view.map((task) => task.start))
+  const t0 = spanHours ? now - spanHours * HOUR : Math.min(now - HOUR, ...drawn.map((task) => task.start))
   const pad = spanHours ? Math.min(10 * MIN, spanHours * HOUR * 0.03) : 10 * MIN
   const end = now + pad * 1.5
   const rawSegments = React.useMemo(
-    () => buildSegments(view, { now, t0, end, pad, compress }),
-    [view, now, t0, end, pad, compress])
+    () => buildSegments(drawn, { now, t0, end, pad, compress }),
+    [drawn, now, t0, end, pad, compress])
   const pxPerHour = zoom || fitPxPerHour(rawSegments, size.vw - size.labelW)
   const { segments, width, x } = layout(rawSegments, pxPerHour)
-  const breaks = buildBreaks(segments, x, view)
+  const breaks = buildBreaks(segments, x, drawn)
   const ticks = buildTicks(segments, pxPerHour)
   const nights = buildNights(segments)
   const arrows = buildArrows(view, x, { row: ROW, barHalf: BAR_H / 2 })
@@ -269,21 +296,37 @@ function Page({ ctx }) {
                 h('defs', null, h('marker', { id: 'gt-head', viewBox: '0 0 8 8', refX: 7, refY: 4, markerWidth: 6, markerHeight: 6, orient: 'auto' }, h('path', { d: 'M0 0 8 4 0 8Z', fill: '#64748b' }))),
                 arrows.map((a) => h('path', { key: a.key, d: a.d, fill: 'none', stroke: '#64748b', strokeWidth: 1, opacity: 0.7, markerEnd: 'url(#gt-head)' }))),
               view.map((task, i) => {
-                const text = describe(task, now)
+                const note = noteText(rowNote(task, byId), task.status)
+                const text = note ? `${note}\n${describe(task, now)}` : describe(task, now)
+                const focus = {
+                  role: 'img', tabIndex: task.id === rovingId ? 0 : -1, 'data-task': task.id, onFocus: () => setFocusId(task.id), onKeyDown: moveFocus,
+                  'aria-label': text.replace(/\n/g, '. '), title: text,
+                }
+                if (task.off) {
+                  // No bar in the period: a muted label at the edge the task lies beyond.
+                  const side = task.off === 'before' ? { left: x(segments[0].a) + 6 } : { right: 8, justifyContent: 'flex-end' }
+                  const label = task.off === 'before' ? `‹ ${note}` : `${note} ›`
+                  return h('div', { key: task.id, className: 'gt-off', ...focus, style: { top: i * ROW, ...side } }, h('span', null, label))
+                }
                 const color = colorOf(task.agent)
                 const barFrom = Math.max(task.startedAt ?? task.start, t0)
                 const left = x(barFrom)
                 const top = i * ROW + (ROW - BAR_H) / 2
                 const queueLeft = x(Math.max(task.start, t0))
+                const barEnd = left + Math.max(8, x(task.end) - left)
+                // The blocking dependency is written after the bar, else before it, else over its start.
+                const notePlace = barEnd + NOTE_ROOM <= width ? { left: barEnd + 8 }
+                  : queueLeft >= NOTE_ROOM ? { right: width - queueLeft + 8, justifyContent: 'flex-end' }
+                  : { left: queueLeft + 4, zIndex: 3, height: 'auto', top: i * ROW + 6, padding: '1px 6px', borderRadius: 4, background: 'hsl(var(--background) / .85)' }
                 return h(React.Fragment, { key: task.id },
                   task.startedAt !== null && left - queueLeft > 1
                     ? h('div', { className: 'gt-queue', style: { left: queueLeft, width: left - queueLeft, top: top + BAR_H / 2 - 2, background: color }, 'aria-hidden': true })
                     : null,
                   h('div', {
-                    className: `gt-task${task.status === 'IN_PROGRESS' ? ' live' : ''}`,
-                    role: 'img', tabIndex: task.id === rovingId ? 0 : -1, 'data-task': task.id, onFocus: () => setFocusId(task.id), onKeyDown: moveFocus, 'aria-label': text.replace(/\n/g, '. '), title: text,
-                    style: { left, width: Math.max(8, x(task.end) - left), top, background: color, opacity: task.status === 'PENDING' ? 0.45 : 1, ...(task.status === 'BLOCKED' ? { boxShadow: '0 0 0 2px #d97706' } : null) },
-                  }))
+                    className: `gt-task${task.status === 'IN_PROGRESS' ? ' live' : ''}`, ...focus,
+                    style: { left, width: barEnd - left, top, background: color, opacity: task.status === 'PENDING' ? 0.45 : 1, ...(task.status === 'BLOCKED' ? { boxShadow: '0 0 0 2px #d97706' } : null) },
+                  }),
+                  note ? h('div', { className: 'gt-off', 'aria-hidden': true, title: text, style: { top: i * ROW, ...notePlace } }, h('span', null, note)) : null)
               }),
               h('div', { className: 'gt-now', style: { left: x(now) }, title: t('table.now') }))))),
     h('p', { className: 'gt-note' }, t('note')))

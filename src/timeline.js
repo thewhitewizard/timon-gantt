@@ -190,6 +190,7 @@ export function buildNights(segments) {
  * - Child starts after the parent ends: parent end → right angle → arrow onto the start of the child bar.
  * - Child starts earlier (tasks created together): a drop from the parent's end onto the child bar, ending
  *   at the bar's edge so the arrow head points at it.
+ * - A row with `off` set (see `offRange`) has no bar: no arrow goes to or from it.
  */
 export function buildArrows(rows, x, { row, barHalf = 9 }) {
   const index = new Map(rows.map((t, i) => [t.id, i]))
@@ -199,6 +200,7 @@ export function buildArrows(rows, x, { row, barHalf = 9 }) {
       const pi = index.get(dep)
       if (pi === undefined) continue
       const parent = rows[pi]
+      if (parent.off || child.off) continue // a row without a bar: its label says where the task is
       const ci = index.get(child.id)
       const x1 = x(parent.end)
       const y1 = pi * row + row / 2
@@ -220,4 +222,59 @@ export function buildArrows(rows, x, { row, barHalf = 9 }) {
     }
   }
   return out
+}
+
+/**
+ * Where a task stands against the period `[from, now]` (`from` null = all history):
+ * - 'before': it ended before the period starts, so it has no bar in it;
+ * - 'after': it is pending and scheduled for later than now, so its work has not started yet;
+ * - null: its bar is drawn.
+ */
+export function offRange(task, { from, now }) {
+  if (from !== null && from !== undefined && task.end < from) return 'before'
+  if (task.status === 'PENDING' && Number.isFinite(task.scheduledAt) && task.scheduledAt > now) return 'after'
+  return null
+}
+
+/**
+ * The rows of the chart, in the order of `all`: every task that `keep` accepts and that reaches into the period,
+ * plus the tasks they depend on that ended before it (when `keep` accepts them too), so a dependency never
+ * vanishes because it is older than the period. Each row is a copy with `off` set by `offRange`.
+ */
+export function selectRows(all, { from, now, keep = () => true }) {
+  const inPeriod = (task) => from === null || from === undefined || task.end >= from
+  const byId = new Map(all.map((task) => [task.id, task]))
+  const ids = new Set(all.filter((task) => keep(task) && inPeriod(task)).map((task) => task.id))
+  for (const id of [...ids]) {
+    for (const dep of byId.get(id).deps || []) {
+      const parent = byId.get(dep)
+      if (parent && keep(parent)) ids.add(dep)
+    }
+  }
+  return all.filter((task) => ids.has(task.id)).map((task) => ({ ...task, off: offRange(task, { from, now }) }))
+}
+
+/**
+ * For a pending or blocked task, the dependency that holds it back: a blocked one first, else the first one
+ * that is not done. `byId` maps an id to its task (all tasks, not only the rows on screen). Null otherwise.
+ */
+export function blockingDep(task, byId) {
+  if (task.status !== 'PENDING' && task.status !== 'BLOCKED') return null
+  const open = (task.deps || []).map((id) => byId.get(id)).filter((dep) => dep && dep.status !== 'DONE')
+  return open.find((dep) => dep.status === 'BLOCKED') || open[0] || null
+}
+
+/**
+ * What the row says in plain text next to (or instead of) its bar, as data the page turns into words:
+ * `{ off, from, to, at, status, dep }`, or null when there is nothing to say.
+ * - `off: 'before'`: `status` and `from`–`to` (creation to last update) of a task that ended before the period;
+ * - `off: 'after'`: `at`, when a scheduled task is due to start;
+ * - `dep`: `{ id, title, status }` of the dependency that blocks the task (see `blockingDep`).
+ */
+export function rowNote(task, byId) {
+  const parent = blockingDep(task, byId)
+  const dep = parent ? { id: parent.id, title: parent.title, status: parent.status } : null
+  if (task.off === 'before') return { off: 'before', status: task.status, from: task.start, to: task.end, dep }
+  if (task.off === 'after') return { off: 'after', at: task.scheduledAt, dep }
+  return dep ? { off: null, dep } : null
 }
