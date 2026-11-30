@@ -16,6 +16,9 @@ const ROUTE = '/gantt'
 const ROW = 56
 const BAR_H = 22
 const POLL_MS = 30_000
+/** Timon's agent list (it carries each agent's picture): the web interface's address, then the daemon's. */
+const AGENTS_UI = '/api/ui/agents'
+const AGENTS_API = '/api/agents'
 /** sessionStorage key of the collapsed project groups (kept for the browser session only). */
 const COLLAPSED_KEY = 'timon-gantt.collapsed'
 /** Room, in px, a row label needs beside a bar before it is drawn over the bar instead. */
@@ -282,8 +285,10 @@ function Page({ ctx }) {
   React.useEffect(() => {
     let live = true
     const json = (call) => Promise.resolve().then(call).then((res) => (res?.ok ? res.json() : null)).catch(() => null)
+    const read = (path) => json(() => fetch(path, { credentials: 'same-origin', cache: 'no-store' }))
     Promise.all([
-      json(() => fetch('/api/agents', { credentials: 'same-origin', cache: 'no-store' })),
+      // The web interface serves the agent list under /api/ui; the daemon's own address is the fallback.
+      read(AGENTS_UI).then((body) => body ?? read(AGENTS_API)),
       json(() => ctx.api('/agents', { cache: 'no-store' })),
     ]).then(([agents, modes]) => { if (live) setPictures(agentPictures(agents, avatarModes(modes))) })
     return () => { live = false }

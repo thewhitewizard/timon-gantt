@@ -1,5 +1,5 @@
 // Agent pictures for the avatars. Pure: no DOM, tested with `node --test`.
-// The picture of an agent is the `icon_url` of Timon's agent list (`GET /api/agents`); which head the agent shows
+// The picture of an agent is the `icon_url` of Timon's agent list (`GET /api/ui/agents` in the web interface, `GET /api/agents` on the daemon); which head the agent shows
 // (`avatar`: emoji, image, mascot, or null for Timon's usual order) comes from the plugin's own `/agents` route.
 // Both are data from Timon: a picture is only kept when it is a file Timon itself serves, on the app's own origin.
 
