@@ -72,5 +72,11 @@
     "hours": "{hours} h {minutes}",
     "days": "{days} j {hours} h"
   },
-  "note": "Lecture seule. Une barre va du début de la tâche à sa dernière mise à jour (jusqu’à maintenant tant qu’elle est ouverte) : c’est le temps écoulé, pas le temps de travail de l’agent. Une bande pâle avant une barre est l’attente dans la file. Les flèches relient une tâche à celles qui en dépendent. Zones grisées : de 22 h à 6 h."
+  "row": {
+    "before": "{status} · {range}",
+    "after": "Démarre plus tard · {when}",
+    "blockedBy": "Bloquée par : {title} ({status})",
+    "waitingFor": "En attente de : {title} ({status})"
+  },
+  "note": "Lecture seule. Une barre va du début de la tâche à sa dernière mise à jour (jusqu’à maintenant tant qu’elle est ouverte) : c’est le temps écoulé, pas le temps de travail de l’agent. Une bande pâle avant une barre est l’attente dans la file. Les flèches relient une tâche à celles qui en dépendent. Zones grisées : de 22 h à 6 h. Une ligne sans barre est une tâche hors de la période : une tâche plus ancienne dont une autre dépend (‹), ou une tâche planifiée qui démarre plus tard (›)."
 }

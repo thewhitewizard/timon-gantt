@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   HOUR, MIN, BREAK_W, AGENT_PALETTE, assignColors, splitDuration, buildSegments, fitPxPerHour, layout,
-  buildBreaks, buildTicks, buildNights, buildArrows,
+  buildBreaks, buildTicks, buildNights, buildArrows, offRange, selectRows, blockingDep, rowNote,
 } from '../src/timeline.js'
 
 const NOW = Date.parse('2026-11-23T12:00:00Z')
@@ -140,4 +140,67 @@ test('splitDuration', () => {
   assert.deepEqual(splitDuration(5 * MIN), { minutes: 5 })
   assert.deepEqual(splitDuration(90 * MIN), { hours: 1, minutes: 30 })
   assert.deepEqual(splitDuration(50 * HOUR), { days: 2, hours: 2 })
+})
+
+/* ── Off-range rows and blocking dependencies ── */
+
+const kTask = (id, status, startH, endH, extra = {}) => ({ ...task(id, startH, endH, extra), status, title: id.toUpperCase(), scheduledAt: null, ...extra })
+
+test('offRange: before the period, scheduled later, or drawn', () => {
+  const from = NOW - 24 * HOUR
+  assert.equal(offRange(kTask('old', 'DONE', -50, -40), { from, now: NOW }), 'before')
+  assert.equal(offRange(kTask('edge', 'DONE', -30, -24), { from, now: NOW }), null)
+  assert.equal(offRange(kTask('in', 'DONE', -3, -2), { from, now: NOW }), null)
+  assert.equal(offRange(kTask('later', 'PENDING', -3, 0, { scheduledAt: NOW + 2 * HOUR }), { from, now: NOW }), 'after')
+  assert.equal(offRange(kTask('due', 'PENDING', -3, 0, { scheduledAt: NOW - HOUR }), { from, now: NOW }), null)
+  // A schedule only matters while the task waits.
+  assert.equal(offRange(kTask('ran', 'IN_PROGRESS', -3, 0, { scheduledAt: NOW + HOUR }), { from, now: NOW }), null)
+  // "All history" has no start: nothing is before it.
+  assert.equal(offRange(kTask('old', 'DONE', -500, -400), { from: null, now: NOW }), null)
+})
+
+test('selectRows keeps the period, adds the older dependencies of its tasks, and nothing else', () => {
+  const all = [
+    kTask('dep', 'DONE', -60, -50),
+    kTask('stray', 'DONE', -60, -50),
+    kTask('mine', 'PENDING', -2, 0, { deps: ['dep'] }),
+    kTask('later', 'PENDING', -1, 0, { scheduledAt: NOW + HOUR }),
+  ]
+  const rows = selectRows(all, { from: NOW - 24 * HOUR, now: NOW })
+  assert.deepEqual(rows.map((r) => [r.id, r.off]), [['dep', 'before'], ['mine', null], ['later', 'after']])
+  // The filters apply to the added dependencies too, and the input is not changed.
+  const filtered = selectRows(all, { from: NOW - 24 * HOUR, now: NOW, keep: (r) => r.id !== 'dep' })
+  assert.deepEqual(filtered.map((r) => r.id), ['mine', 'later'])
+  assert.equal(all[0].off, undefined)
+})
+
+test('blockingDep names a blocked dependency first, then the first one not done', () => {
+  const byId = new Map([
+    kTask('done', 'DONE', -5, -4), kTask('wait', 'PENDING', -5, 0), kTask('stuck', 'BLOCKED', -5, -4),
+  ].map((r) => [r.id, r]))
+  const child = (status, deps) => kTask('c', status, -1, 0, { deps })
+  assert.equal(blockingDep(child('BLOCKED', ['done', 'wait', 'stuck']), byId).id, 'stuck')
+  assert.equal(blockingDep(child('PENDING', ['done', 'wait']), byId).id, 'wait')
+  assert.equal(blockingDep(child('PENDING', ['done']), byId), null)
+  assert.equal(blockingDep(child('PENDING', ['ghost']), byId), null)
+  // A task that runs or is done is not held back.
+  assert.equal(blockingDep(child('IN_PROGRESS', ['stuck']), byId), null)
+  assert.equal(blockingDep(child('DONE', ['stuck']), byId), null)
+})
+
+test('rowNote describes off-range rows and the blocking dependency, as data only', () => {
+  const stuck = kTask('stuck', 'BLOCKED', -5, -4)
+  const byId = new Map([[stuck.id, stuck]])
+  const before = { ...kTask('old', 'DONE', -60, -50), off: 'before' }
+  assert.deepEqual(rowNote(before, byId), { off: 'before', status: 'DONE', from: before.start, to: before.end, dep: null })
+  const later = { ...kTask('later', 'PENDING', -1, 0, { scheduledAt: NOW + HOUR, deps: ['stuck'] }), off: 'after' }
+  assert.deepEqual(rowNote(later, byId), { off: 'after', at: NOW + HOUR, dep: { id: 'stuck', title: 'STUCK', status: 'BLOCKED' } })
+  const blocked = { ...kTask('b', 'BLOCKED', -1, -0.5, { deps: ['stuck'] }), off: null }
+  assert.deepEqual(rowNote(blocked, byId), { off: null, dep: { id: 'stuck', title: 'STUCK', status: 'BLOCKED' } })
+  assert.equal(rowNote({ ...kTask('free', 'DONE', -1, 0), off: null }, byId), null)
+})
+
+test('no arrow goes to or from a row without a bar', () => {
+  const rows = [{ ...task('p', -60, -50), off: 'before' }, { ...task('c', -2, -1, { deps: ['p'] }), off: null }]
+  assert.deepEqual(buildArrows(rows, (t) => t / HOUR, { row: 32 }), [])
 })
