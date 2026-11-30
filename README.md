@@ -19,6 +19,9 @@ with dependency arrows and a colour per agent](docs/screenshot.png)
 - **Collapse idle time** (on by default): stretches with no activity become narrow hatched breaks labelled with
   their real length, so a day of work is not lost in a month of silence.
 - Filters by project, agent and status (each row starts with a project badge, even when filtered on one project); mirrored tickets (from GitHub, Linear, Jira…) are hidden by default.
+- **Project groups**: rows are grouped by project under a header with "n/m tasks done" and a small progress bar
+  (counted over the rows on screen, so the filters apply). Click a header to collapse or expand its group; the
+  choice is kept for the browser session.
 - Refreshes every 30 s (paused while the tab is hidden). The interface is in English and French, following
   Timon's language.
 
