@@ -6,10 +6,14 @@ Kanban in the side menu.
 ![The Gantt page: a plan task, its review, its merge and a later review,
 with dependency arrows](docs/screenshot.png)
 
-- **One bar per task**, from its creation (or first start, when Timon reports it) to its last update, or to *now*
-  while it is open. A pale strip before a bar is the time the task waited in the queue.
-- **Dependency arrows** from a task to the tasks that depend on it. A pending or blocked task says in its row
-  which dependency holds it back.
+- **One row per chain**: a task and what Timon runs after it (its reviews, fixes, merge and doc, linked by
+  `parent_task_id`) share one row. The bar runs from the start of the work to the end of the last step, or to *now*
+  while open: a light envelope with one solid segment per step (reviews, merge and doc a little lighter), so the waits
+  between steps show. A chain too short for its steps is drawn as one block. The tooltip lists every step with its
+  agent, status and duration. A thin line before a bar is the time the work waited in the queue.
+- **A plain label after each bar**: `Done in 1 h 12 · 2 reviews`, `Review 2 in progress`, `Merge waiting`, or in
+  amber or red `Stopped at: Fix 3` and the dependency that holds a chain back.
+- **Dependency arrows** between chains, off by default (*Filters › Show dependencies*).
 - **Off-range rows**: an older task that a task of the period depends on stays in the chart as a muted text row
   (`‹ Done · Oct 23 – 29`), and a task scheduled for later shows `Starts later · … ›` instead of a bar.
 - **A calm, almost colourless page**: surfaces, text and lines follow Timon's theme, in Inter (the font Timon ships).
@@ -17,21 +21,23 @@ with dependency arrows](docs/screenshot.png)
 - **One deep, muted colour per project**, shared by its bars and its group's progress bar. The status is in the bar
   style: solid = done, light tint with an outline = in progress, outline only = pending, amber outline = blocked.
 - **Agents in their own column**, with their Timon picture when they have one, else their initials on a neutral disc
-  (click an agent chip to filter on it).
-- **Now** is a thin blue line with the current time in the header.
+  (in *Filters*, click an agent chip to filter on it).
+- **Now** is a thin blue line with the current time in the header. The ruler has two rows: the day, then the hours.
 - **Grafana-style period picker**: last 5, 15, 30 minutes, 1, 6, 12, 24 hours, 2, 7, 30 days, or all history.
 - **Scales**: *Fit* (the drawn time fills the page, the default) or a fixed *Tight*, *Normal* or *Wide*.
 - **Collapse idle time** (on by default): stretches with no activity become narrow shaded breaks labelled with
   their real length, so a day of work is not lost in a month of silence.
-- Filters by project, agent and status; mirrored tickets (from GitHub, Linear, Jira…) are hidden by default. Each row
-  shows the task title, then its agent.
+- **One quiet header line**: period, scale, a *Filters* menu (project, agent, statuses, agent chips, idle-time
+  compression, dependencies, mirrored tickets from GitHub, Linear, Jira… hidden by default) with a count of the active
+  filters, and *Refresh*. Each row shows the task title on one line, then the agent of the work.
 - **Project groups**: rows are grouped by project under a header with "n/m tasks done" and a small progress bar
   (counted over the rows on screen, so the filters apply). Click a header to collapse or expand its group; the
   choice is kept for the browser session.
 - **Needs attention** panel above the chart (hidden when empty): failed tasks (blocked with no open dependency),
   blocked tasks (behind a dependency not done), running tasks with no update for more than 60 min, and pending
   tasks ready to run that wait in the queue for more than 30 min (`STALE_MAX` and `QUEUE_MAX` in
-  `src/timeline.js`). Click an entry to scroll to its bar. It lists the rows on screen, so the filters apply.
+  `src/timeline.js`). Each task is checked on its own, then listed once under its chain, by its most urgent
+  problem. Click an entry to scroll to its bar. It lists the rows on screen, so the filters apply.
 - Refreshes every 30 s (paused while the tab is hidden). The interface is in English and French, following
   Timon's language.
 

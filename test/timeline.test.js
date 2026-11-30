@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   HOUR, MIN, BREAK_W, PROJECT_PALETTE, assignColors, splitDuration, buildSegments, fitPxPerHour, layout,
   buildBreaks, buildTicks, buildNights, buildArrows, offRange, selectRows, blockingDep, rowNote, groupRows,
+  buildChains, chainIndex, chainLabel, stepKind, buildDays,
 } from '../src/timeline.js'
 
 const NOW = Date.parse('2026-11-23T12:00:00Z')
@@ -243,4 +244,99 @@ test('groupRows: arrows skip headers and collapsed tasks, and keep the right row
   // a is line 1 (after the header of p): its arrows start at y = 15.
   assert.ok(open.every((a) => a.d.startsWith(`M${x(rows[0].end)} 15`)))
   assert.deepEqual(buildArrows(groupRows(rows, new Set(['p'])), x, { row: 10 }), [])
+})
+
+// A chain as Timon builds it: work, review, fix (round 2), review 2, merge, doc, each the parent of the next.
+const step = (id, type, parentId, startH, endH, extra = {}) =>
+  task(id, startH, endH, { type, parentId, iteration: 1, status: 'DONE', open: false, agent: `${type}-bot`, project: 'p', title: id, ...extra })
+const fullChain = () => [
+  step('w', 'code', null, -6, -5),
+  step('r1', 'review', 'w', -4.9, -4.8),
+  step('f2', 'code', 'r1', -4.7, -4, { iteration: 2 }),
+  step('r2', 'review', 'f2', -3.9, -3.8, { iteration: 2 }),
+  step('m', 'merge', 'r2', -3.7, -3.6),
+  step('d', 'doc', 'm', -3.5, -3.4),
+]
+
+test('buildChains: a task and its reviews, fixes, merge and doc become one row with its steps in order', () => {
+  const rows = buildChains(fullChain())
+  assert.equal(rows.length, 1)
+  const [c] = rows
+  assert.equal(c.id, 'w')
+  assert.equal(c.title, 'w')
+  assert.deepEqual(c.steps.map((s) => s.kind), ['work', 'review', 'fix', 'review', 'merge', 'doc'])
+  assert.deepEqual(c.steps.map((s) => s.iteration), [1, 1, 2, 2, 1, 1])
+  assert.equal(c.start, NOW - 6 * HOUR)
+  assert.equal(c.end, NOW - 3.4 * HOUR)
+  assert.deepEqual(c.agents, ['code-bot', 'review-bot', 'merge-bot', 'doc-bot'])
+})
+
+test('buildChains: the chain stands where its latest step is (status, open)', () => {
+  const tasks = fullChain().slice(0, 4)
+  tasks[3] = { ...tasks[3], status: 'IN_PROGRESS', open: true, end: NOW }
+  const [c] = buildChains(tasks)
+  assert.equal(c.status, 'IN_PROGRESS')
+  assert.equal(c.open, true)
+  assert.equal(c.end, NOW)
+})
+
+test('buildChains: a dependency on another chain points at that chain; dependencies inside the chain vanish', () => {
+  const other = [step('x', 'code', null, -9, -8), step('xr', 'review', 'x', -7.9, -7.8)]
+  const mine = fullChain()
+  mine[0] = { ...mine[0], deps: ['xr'] } // the work waited for the other chain's review
+  mine[1] = { ...mine[1], deps: ['w'] } // inside the chain
+  const rows = buildChains([...other, ...mine])
+  assert.deepEqual(rows.map((r) => r.id), ['x', 'w'])
+  assert.deepEqual(rows[1].deps, ['x'])
+  assert.deepEqual(rows[0].deps, [])
+})
+
+test('buildChains: a code task with a parent but in round 1, or a parent that is unknown, starts its own chain', () => {
+  const rows = buildChains([
+    step('a', 'code', null, -5, -4),
+    step('b', 'code', 'a', -3, -2), // round 1: a new task created from a, not a fix
+    step('c', 'review', 'ghost', -2, -1), // parent not in the list
+  ])
+  assert.deepEqual(rows.map((r) => r.id), ['a', 'b', 'c'])
+  assert.ok(rows.every((r) => r.steps.length === 1 && r.steps[0].kind === 'work'))
+})
+
+test('buildChains: a loop in parent links does not hang', () => {
+  const rows = buildChains([step('a', 'review', 'b', -5, -4), step('b', 'review', 'a', -3, -2)])
+  assert.equal(rows.reduce((n, r) => n + r.steps.length, 0), 2)
+})
+
+test('chainIndex maps every step to its chain', () => {
+  const idx = chainIndex(buildChains(fullChain()))
+  for (const id of ['w', 'r1', 'f2', 'r2', 'm', 'd']) assert.equal(idx.get(id), 'w')
+})
+
+test('stepKind: root is work, a later code round is a fix, other types keep their name', () => {
+  assert.equal(stepKind({ type: 'review' }, true), 'work')
+  assert.equal(stepKind({ type: 'code' }, false), 'fix')
+  assert.equal(stepKind({ type: 'merge' }, false), 'merge')
+})
+
+test('chainLabel: tone, current step, review rounds and duration', () => {
+  const [c] = buildChains(fullChain())
+  const label = chainLabel(c, new Map([[c.id, c]]))
+  assert.deepEqual(label, { tone: 'muted', kind: 'doc', iteration: 1, status: 'DONE', reviews: 2, duration: 2.6 * HOUR })
+  const blockedAlone = { ...c, status: 'BLOCKED', deps: [] }
+  assert.equal(chainLabel(blockedAlone, new Map()).tone, 'danger')
+  const dep = { id: 'dep', status: 'IN_PROGRESS', deps: [] }
+  const blockedBehind = { ...c, status: 'BLOCKED', deps: ['dep'] }
+  assert.equal(chainLabel(blockedBehind, new Map([['dep', dep]])).tone, 'warn')
+})
+
+test('buildDays: a label at the start of the axis, then one per midnight inside the drawn stretches', () => {
+  const day0 = new Date(2026, 10, 20, 0, 0, 0, 0).getTime()
+  const segs = [{ a: day0 + 20 * HOUR, b: day0 + 30 * HOUR }, { a: day0 + 50 * HOUR, b: day0 + 51 * HOUR }]
+  const days = buildDays(segs)
+  assert.deepEqual(days.map((d) => d.t), [day0 + 20 * HOUR, day0 + 24 * HOUR, day0 + 48 * HOUR].slice(0, 2))
+  assert.equal(days[0].day, day0)
+  assert.equal(days[1].day, day0 + 24 * HOUR)
+  // A midnight right after the start replaces the start label instead of overlapping it.
+  const close = buildDays([{ a: day0 + 23.5 * HOUR, b: day0 + 26 * HOUR }], { minGap: HOUR })
+  assert.deepEqual(close.map((d) => d.t), [day0 + 24 * HOUR])
+  assert.deepEqual(buildDays([]), [])
 })

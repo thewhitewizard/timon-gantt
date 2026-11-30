@@ -339,3 +339,120 @@ export function needsAttention(rows, byId, { now, queueMax = QUEUE_MAX, staleMax
   const rank = (item) => ATTENTION_KINDS.indexOf(item.kind)
   return out.sort((a, b) => rank(a) - rank(b) || a.since - b.since)
 }
+
+/** Task types that only ever follow up another task in its chain (a code task follows up only from round 2). */
+const FOLLOW_UP_TYPES = new Set(['review', 'merge', 'doc'])
+
+/** Whether `task` follows up another task of the list (its review, fix, merge or doc) rather than standing alone. */
+function followsUp(task, byId) {
+  if (!task.parentId || !byId.has(task.parentId)) return false
+  return FOLLOW_UP_TYPES.has(task.type) || (task.type === 'code' && (task.iteration || 1) > 1)
+}
+
+/** The step a task is in its chain: 'work' (the root), 'review', 'fix' (a later coding round), 'merge' or 'doc'. */
+export function stepKind(task, isRoot) {
+  if (isRoot) return 'work'
+  if (task.type === 'code') return 'fix'
+  return task.type
+}
+
+/**
+ * One row per chain: a task with the tasks that follow it up (its reviews, fixes, merge and doc), linked by
+ * `parentId`. A task with no parent, or whose parent is unknown or is not a follow-up, starts its own chain.
+ * The row keeps the root's identity (id, title, project, agent, type) and spans the whole chain:
+ * - `start` / `startedAt`: the root's; `end`: the latest end; `updatedAt`: the latest known update;
+ * - `status`, `open`, `scheduledAt`: those of the latest step (by start), which is where the chain stands;
+ * - `deps`: the chains its steps depend on outside the chain (an id is a chain id, never one of its own);
+ * - `agents`: every agent of the chain, root first; `steps`: `{ id, kind, iteration, status, agent, start,
+ *   startedAt, end, open, title }` in order of start; `stepOf` is not set here (see `chainIndex`).
+ * Rows come out in the order of their roots in `tasks`.
+ */
+export function buildChains(tasks) {
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  const rootOf = new Map()
+  const find = (task) => {
+    if (rootOf.has(task.id)) return rootOf.get(task.id)
+    const seen = new Set()
+    let cur = task
+    while (followsUp(cur, byId) && !seen.has(cur.id)) { seen.add(cur.id); cur = byId.get(cur.parentId) }
+    for (const id of seen) rootOf.set(id, cur.id)
+    rootOf.set(task.id, cur.id)
+    return cur.id
+  }
+  const members = new Map()
+  for (const task of tasks) {
+    const root = find(task)
+    if (!members.has(root)) members.set(root, [])
+    members.get(root).push(task)
+  }
+  const rows = []
+  for (const task of tasks) {
+    if (rootOf.get(task.id) !== task.id) continue
+    const steps = members.get(task.id).slice().sort((a, b) => a.start - b.start || (a.id === task.id ? -1 : b.id === task.id ? 1 : 0))
+    const last = steps[steps.length - 1]
+    const own = new Set(steps.map((s) => s.id))
+    const deps = [...new Set(steps.flatMap((s) => s.deps || []).filter((d) => !own.has(d)).map((d) => rootOf.get(d) ?? d))]
+      .filter((d) => d !== task.id)
+    const updates = steps.map((s) => s.updatedAt).filter(Number.isFinite)
+    rows.push({
+      ...task,
+      end: Math.max(...steps.map((s) => s.end)),
+      updatedAt: updates.length ? Math.max(...updates) : null,
+      status: last.status,
+      open: last.open,
+      scheduledAt: last.scheduledAt ?? null,
+      deps,
+      agents: [...new Set(steps.map((s) => s.agent).filter(Boolean))],
+      steps: steps.map((s) => ({
+        id: s.id, kind: stepKind(s, s.id === task.id), iteration: s.iteration || 1, status: s.status, agent: s.agent,
+        start: s.start, startedAt: s.startedAt ?? null, end: s.end, open: s.open, title: s.title,
+      })),
+    })
+  }
+  return rows
+}
+
+/** Task id -> the id of the chain row it belongs to, for every step of `chains`. */
+export function chainIndex(chains) {
+  const out = new Map()
+  for (const chain of chains) for (const step of chain.steps || [{ id: chain.id }]) out.set(step.id, chain.id)
+  return out
+}
+
+/**
+ * What the row says right after its bar, as data the page turns into words: `{ tone, kind, iteration, status,
+ * reviews, duration }`. `tone` is 'muted' (all is well), 'warn' (blocked behind something) or 'danger' (stopped
+ * on its own). `kind` / `iteration` / `status` describe the step the chain stands at; `reviews` counts its review
+ * rounds; `duration` is the time from the start of the chain to its end (now while open).
+ */
+export function chainLabel(chain, byId) {
+  const steps = chain.steps || []
+  const last = steps[steps.length - 1] || { kind: 'work', iteration: 1, status: chain.status }
+  const reviews = steps.filter((s) => s.kind === 'review').length
+  const tone = chain.status === 'BLOCKED' ? (blockingDep(chain, byId) ? 'warn' : 'danger') : 'muted'
+  return { tone, kind: last.kind, iteration: last.iteration, status: chain.status, reviews, duration: chain.end - (chain.startedAt ?? chain.start) }
+}
+
+/**
+ * The day labels of the ruler's top row: the start of the drawn axis, then every midnight inside a drawn stretch
+ * (local time). `t` is where the label goes, `day` the midnight that names it. A midnight closer than `minGap`
+ * (ms) after the previous label replaces it, so two labels never overlap at the start.
+ */
+export function buildDays(segments, { minGap = 0 } = {}) {
+  if (!segments.length) return []
+  const midnight = (ms) => { const d = new Date(ms); d.setHours(0, 0, 0, 0); return d.getTime() }
+  const out = [{ t: segments[0].a, day: midnight(segments[0].a) }]
+  for (const s of segments) {
+    const next = new Date(midnight(s.a))
+    next.setDate(next.getDate() + 1)
+    for (let m = next.getTime(); m <= s.b; ) {
+      const last = out[out.length - 1]
+      if (m - last.t < minGap) out.pop()
+      out.push({ t: m, day: m })
+      const d = new Date(m)
+      d.setDate(d.getDate() + 1)
+      m = d.getTime()
+    }
+  }
+  return out
+}

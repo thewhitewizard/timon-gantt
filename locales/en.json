@@ -13,7 +13,11 @@
     "scaleOption": "Scale: {name}",
     "compress": "Collapse idle time",
     "hideMirrors": "Hide mirrored tickets",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "arrows": "Show dependencies",
+    "statuses": "Statuses",
+    "agents": "Agents",
+    "options": "Display"
   },
   "span": {
     "5m": "Last 5 minutes",
@@ -45,7 +49,8 @@
     "agents": "Agents",
     "count": "{count, plural, one {# task} other {# tasks}}",
     "filterOn": "Show only {agent}",
-    "showAll": "Show all agents"
+    "showAll": "Show all agents",
+    "bars": "Legend"
   },
   "table": {
     "head": "Task · agent",
@@ -63,7 +68,9 @@
     "started": "Started: {when}",
     "openSince": "Open for {duration}",
     "closed": "Last update: {when} ({duration} after creation)",
-    "queued": "Waited {duration} before starting"
+    "queued": "Waited {duration} before starting",
+    "step": "{step} · {agent} · {status} · {duration}",
+    "steps": "Steps:"
   },
   "break": {
     "label": "⋯ {idle}",
@@ -104,5 +111,21 @@
       "queued": "waiting in the queue for {duration}"
     }
   },
-  "note": "Read only. A bar runs from the task's start to its last update (up to now while it is open): this is elapsed time, not the time an agent spent working. A pale strip before a bar is the wait in the queue. Arrows link a task to the tasks that depend on it. Shaded areas: 10 pm to 6 am. A row with no bar is a task outside the period: an older task another one depends on (‹), or a scheduled task that starts later (›)."
+  "note": "Read only. A row gathers a task and what follows it (reviews, fixes, merge, docs): each solid segment is a step, the light part the wait between two steps, the thin line before the bar the time in the queue. Shaded areas: 10 pm to 6 am. A row without a bar lies outside the period: an older task another one depends on (‹), or a task scheduled for later (›).",
+  "step": {
+    "work": "Work",
+    "review": "Review {n}",
+    "fix": "Fix {n}",
+    "merge": "Merge",
+    "doc": "Docs",
+    "chore": "Chore",
+    "research": "Research"
+  },
+  "chain": {
+    "done": "Done in {duration}",
+    "reviews": "{count, plural, one {# review} other {# reviews}}",
+    "running": "{step} in progress",
+    "pending": "{step} waiting",
+    "blocked": "Stopped at: {step}"
+  }
 }

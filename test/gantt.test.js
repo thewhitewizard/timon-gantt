@@ -139,3 +139,14 @@ test('the /agents route answers the heads, and an empty list when Timon refuses'
   assert.deepEqual(await run({ list: async () => { throw refused } }), { agents: [] })
   assert.deepEqual(await run(undefined), { agents: [] })
 })
+
+test('parentId and iteration: kept for a known parent, dropped otherwise', () => {
+  const rows = normalizeTasks([
+    { id: 'a', status: 'DONE', created_at: 1, updated_at: 2 },
+    { id: 'b', status: 'DONE', created_at: 3, updated_at: 4, parent_task_id: 'a', iteration: 2 },
+    { id: 'c', status: 'DONE', created_at: 5, updated_at: 6, parent_task_id: 'ghost', iteration: 0 },
+    { id: 'd', status: 'DONE', created_at: 7, updated_at: 8, parent_task_id: 'd' },
+  ], 100)
+  const by = Object.fromEntries(rows.map((r) => [r.id, [r.parentId, r.iteration]]))
+  assert.deepEqual(by, { a: [null, 1], b: ['a', 2], c: [null, 1], d: [null, 1] })
+})

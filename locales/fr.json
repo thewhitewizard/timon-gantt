@@ -13,7 +13,11 @@
     "scaleOption": "Échelle : {name}",
     "compress": "Réduire les temps morts",
     "hideMirrors": "Masquer les tickets miroirs",
-    "refresh": "Actualiser"
+    "refresh": "Actualiser",
+    "arrows": "Afficher les dépendances",
+    "statuses": "Statuts",
+    "agents": "Agents",
+    "options": "Affichage"
   },
   "span": {
     "5m": "5 dernières minutes",
@@ -45,7 +49,8 @@
     "agents": "Agents",
     "count": "{count, plural, one {# tâche} other {# tâches}}",
     "filterOn": "Afficher seulement {agent}",
-    "showAll": "Afficher tous les agents"
+    "showAll": "Afficher tous les agents",
+    "bars": "Légende"
   },
   "table": {
     "head": "Tâche · agent",
@@ -63,7 +68,9 @@
     "started": "Démarrée : {when}",
     "openSince": "Ouverte depuis {duration}",
     "closed": "Dernière mise à jour : {when} ({duration} après la création)",
-    "queued": "A attendu {duration} avant de démarrer"
+    "queued": "A attendu {duration} avant de démarrer",
+    "step": "{step} · {agent} · {status} · {duration}",
+    "steps": "Étapes :"
   },
   "break": {
     "label": "⋯ {idle}",
@@ -104,5 +111,21 @@
       "queued": "en file d’attente depuis {duration}"
     }
   },
-  "note": "Lecture seule. Une barre va du début de la tâche à sa dernière mise à jour (jusqu’à maintenant tant qu’elle est ouverte) : c’est le temps écoulé, pas le temps de travail de l’agent. Une bande pâle avant une barre est l’attente dans la file. Les flèches relient une tâche à celles qui en dépendent. Zones grisées : de 22 h à 6 h. Une ligne sans barre est une tâche hors de la période : une tâche plus ancienne dont une autre dépend (‹), ou une tâche planifiée qui démarre plus tard (›)."
+  "note": "Lecture seule. Une ligne regroupe une tâche et sa suite (relectures, corrections, intégration, documentation) : chaque segment plein est une étape, la partie claire l’attente entre deux étapes, le trait fin avant la barre l’attente dans la file. Zones grisées : de 22 h à 6 h. Une ligne sans barre est hors de la période : une tâche plus ancienne dont une autre dépend (‹), ou une tâche planifiée plus tard (›).",
+  "step": {
+    "work": "Réalisation",
+    "review": "Relecture {n}",
+    "fix": "Correction {n}",
+    "merge": "Intégration",
+    "doc": "Documentation",
+    "chore": "Tâche",
+    "research": "Recherche"
+  },
+  "chain": {
+    "done": "Terminée en {duration}",
+    "reviews": "{count, plural, one {# relecture} other {# relectures}}",
+    "running": "{step} en cours",
+    "pending": "{step} en attente",
+    "blocked": "Arrêtée à : {step}"
+  }
 }
