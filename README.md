@@ -4,7 +4,7 @@ A read-only Gantt timeline for the [Timon](https://timon-ai.com) Kanban. It adds
 Kanban in the side menu.
 
 ![The Gantt page: a plan task, its review, its merge and a later review,
-with dependency arrows and a colour per agent](docs/screenshot.png)
+with dependency arrows](docs/screenshot.png)
 
 - **One bar per task**, from its creation (or first start, when Timon reports it) to its last update, or to *now*
   while it is open. A pale strip before a bar is the time the task waited in the queue.
@@ -12,15 +12,19 @@ with dependency arrows and a colour per agent](docs/screenshot.png)
   which dependency holds it back.
 - **Off-range rows**: an older task that a task of the period depends on stays in the chart as a muted text row
   (`‹ Done · Oct 23 – 29`), and a task scheduled for later shows `Starts later · … ›` instead of a bar.
-- **One soft colour per agent**, shown on its bars and on a round avatar: the agent's Timon picture when it has one,
-  else its initials on its colour (click an agent chip to filter on it). The palette is tuned for Timon's light and dark themes. The status is in the bar style: solid with
-  a darker left edge = done, striped = in progress, pale and dashed = pending, amber ring around the bar = blocked.
+- **A calm, almost colourless page**: surfaces, text and lines follow Timon's theme, in Inter (the font Timon ships).
+  Colour is kept for the bars and for what needs attention.
+- **One deep, muted colour per project**, shared by its bars and its group's progress bar. The status is in the bar
+  style: solid = done, light tint with an outline = in progress, outline only = pending, amber outline = blocked.
+- **Agents in their own column**, with their Timon picture when they have one, else their initials on a neutral disc
+  (click an agent chip to filter on it).
+- **Now** is a thin blue line with the current time in the header.
 - **Grafana-style period picker**: last 5, 15, 30 minutes, 1, 6, 12, 24 hours, 2, 7, 30 days, or all history.
 - **Scales**: *Fit* (the drawn time fills the page, the default) or a fixed *Tight*, *Normal* or *Wide*.
-- **Collapse idle time** (on by default): stretches with no activity become narrow hatched breaks labelled with
+- **Collapse idle time** (on by default): stretches with no activity become narrow shaded breaks labelled with
   their real length, so a day of work is not lost in a month of silence.
 - Filters by project, agent and status; mirrored tickets (from GitHub, Linear, Jira…) are hidden by default. Each row
-  shows the task title over its agent, with a project badge while all projects are shown.
+  shows the task title, then its agent.
 - **Project groups**: rows are grouped by project under a header with "n/m tasks done" and a small progress bar
   (counted over the rows on screen, so the filters apply). Click a header to collapse or expand its group; the
   choice is kept for the browser session.
@@ -90,7 +94,7 @@ timon plugin check .
 | --- | --- |
 | `lib/index.js` | Server half: `GET /tasks`, asks Timon for the tasks status by status and flattens them |
 | `src/timeline.js` | The time axis (stretches, breaks, ticks, nights, arrows, colours): pure, tested |
-| `src/theme.js` | Colour tokens (agent palette, marker, ring, tags) for both themes, checked for WCAG AA contrast |
+| `src/theme.js` | Colour tokens (project palette, now line, attention text) for both themes, checked for WCAG AA contrast |
 | `src/client.js` | The React page |
 | `locales/en.json`, `locales/fr.json` | Texts. English is complete; add a language by adding `locales/<tag>.json` and importing it in `src/client.js` |
 | `lib/client.js` | **Built** page, committed because Timon runs no build step when it installs a plugin |
@@ -108,7 +112,7 @@ timon plugin check .
   them apart by whether an unfinished dependency holds the task back.
 - An agent that picked an emoji or a mascot as its head in Timon keeps its initials here: the page draws neither.
   A picture that cannot be read or loaded falls back to the initials too.
-- Agent colours are stable for a given set of agents; adding an agent can move the colour of one that collided.
+- Project colours are stable for a given set of projects; adding a project can move the colour of one that collided.
 
 ## Licence
 

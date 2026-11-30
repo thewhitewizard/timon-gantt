@@ -1,60 +1,52 @@
 // Colour tokens of the Gantt page, in one place, for Timon's two themes. Pure: no DOM, tested with `node --test`.
 // Timon marks its theme with a class on <html>: `dark` (the default) or `light`. The page reads the dark values
 // unless `.light` is set; `themeCss()` writes both as CSS custom properties.
+//
+// The page is almost colourless: surfaces, text and lines come from Timon's own tokens. Colour is kept for two
+// things only: the bars (one deep, slightly muted tone per project) and what needs attention (coloured text).
 
 /**
- * One soft tone per agent: `fill` is the pastel background of its bars and avatar, `ink` the darker (light theme)
- * or lighter (dark theme) tone of the same hue, used for the avatar initials, the progress cap and the stripes.
- * `ink` on `fill` reaches WCAG AA for text (4.5:1) in both themes (checked by the tests).
- * Red and orange are left out on purpose: they belong to the "now" marker and to the BLOCKED ring.
+ * One tone per project. `solid` draws a finished bar, the outline of an open one and the group's progress; `tint`
+ * is the light wash of the same hue that fills an open bar. `solid` stands out from the page (3:1, WCAG for
+ * graphics) in both themes (checked by the tests). Amber and red are left out on purpose: they mean "attention".
  */
-export const AGENT_PALETTE = [
-  { name: 'blue', light: { fill: '#b6d2f7', ink: '#0a3b7b' }, dark: { fill: '#224777', ink: '#bfd7f8' } },
-  { name: 'pink', light: { fill: '#f3bad6', ink: '#741142' }, dark: { fill: '#72274d', ink: '#f4c2db' } },
-  { name: 'green', light: { fill: '#c2ebd6', ink: '#1e6742' }, dark: { fill: '#32674d', ink: '#c9eddb' } },
-  { name: 'violet', light: { fill: '#d2bcf1', ink: '#3b1471' }, dark: { fill: '#472a6f', ink: '#d7c4f3' } },
-  { name: 'cyan', light: { fill: '#bceaf1', ink: '#146471' }, dark: { fill: '#2a666f', ink: '#c4ecf3' } },
-  { name: 'lime', light: { fill: '#daebc2', ink: '#48671e' }, dark: { fill: '#516732', ink: '#deedc9' } },
-  { name: 'fuchsia', light: { fill: '#e9c0ed', ink: '#631b6a' }, dark: { fill: '#652f6a', ink: '#ecc8ef' } },
-  { name: 'teal', light: { fill: '#c2ebe4', ink: '#1e675b' }, dark: { fill: '#32675e', ink: '#c9ede7' } },
-  { name: 'indigo', light: { fill: '#bec1ef', ink: '#171d6d' }, dark: { fill: '#2c316d', ink: '#c6c9f1' } },
-  { name: 'sky', light: { fill: '#b8e0f5', ink: '#0d5477' }, dark: { fill: '#245a75', ink: '#c1e4f6' } },
-  { name: 'sand', light: { fill: '#e7dbc6', ink: '#604a24' }, dark: { fill: '#625237', ink: '#eadfcd' } },
-  { name: 'slate', light: { fill: '#cfd5de', ink: '#334052' }, dark: { fill: '#434b56', ink: '#d5dae2' } },
+export const PROJECT_PALETTE = [
+  { name: 'indigo', light: { solid: '#4c63b6', tint: '#e4e8f6' }, dark: { solid: '#8c9ee0', tint: '#262d47' } },
+  { name: 'green', light: { solid: '#2f8466', tint: '#dff0e9' }, dark: { solid: '#6cc3a0', tint: '#1f3a31' } },
+  { name: 'violet', light: { solid: '#7c55c7', tint: '#ece6f8' }, dark: { solid: '#b39ae8', tint: '#342a4f' } },
+  { name: 'teal', light: { solid: '#2a7e96', tint: '#ddeef3' }, dark: { solid: '#6dbdd4', tint: '#1d3a44' } },
+  { name: 'rose', light: { solid: '#b04a70', tint: '#f6e4eb' }, dark: { solid: '#e596b3', tint: '#452633' } },
+  { name: 'olive', light: { solid: '#667a2c', tint: '#ecf0dc' }, dark: { solid: '#b3c46e', tint: '#333a1d' } },
 ]
 
-/** The tone of a task with no agent, and of the status swatches of the legend. */
-export const NO_AGENT = { name: 'none', light: { fill: '#dde1e7', ink: '#3d4654' }, dark: { fill: '#3e434b', ink: '#d3d8e0' } }
+/** The tone of a task with no project, and of the status swatches of the legend. */
+export const NO_PROJECT = { name: 'none', light: { solid: '#6f7a8b', tint: '#eceef2' }, dark: { solid: '#9aa3b1', tint: '#2f333a' } }
 
 /**
- * The other colours of the page, by role. `fill`/`ink` pairs carry text (ink on fill, AA); the others are lines
- * and shapes. Neutral surfaces, text and borders come from Timon's own tokens (`--background`, `--muted`…).
+ * The other colours of the page, by role. Text colours (`failed`, `blocked`, `stale`, `queued`) are read on the
+ * page surface (WCAG AA, 4.5:1); `now` and `arrow` are lines (3:1).
  */
 export const TOKENS = {
   light: {
-    now: '#e0707c', // the "now" marker: a soft coral, not a saturated red
-    blocked: '#b9741c', // the ring around a blocked bar, the edge of the attention panel
-    progress: '#32875f', // the progress bar of a project group
+    now: '#3f6bd8', // the "now" line and its time tag: a calm blue, as in a calendar
     arrow: '#8a94a6', // dependency arrows
-    failed: { fill: '#f8d3d6', ink: '#8a1c27' },
-    blockedTag: { fill: '#f7e0c0', ink: '#6e4310' },
-    stale: { fill: '#e0d3f5', ink: '#4a2384' },
-    queued: { fill: '#dde1e7', ink: '#3d4654' },
+    failed: '#c0343f', // late, failed: red text
+    blocked: '#9a5b00', // blocked, waiting on something: amber text and the outline of a blocked bar
+    stale: '#6b46b5', // running with no news for too long
+    queued: '#5b6472', // waiting in the queue
   },
   dark: {
-    now: '#f0939c',
-    blocked: '#e8ac5c',
-    progress: '#6cc499',
+    now: '#7fa2f0',
     arrow: '#7d8697',
-    failed: { fill: '#5e3035', ink: '#f8d3d6' },
-    blockedTag: { fill: '#5b4426', ink: '#f7e0c0' },
-    stale: { fill: '#45365f', ink: '#e0d3f5' },
-    queued: { fill: '#3e434b', ink: '#d3d8e0' },
+    failed: '#f08a92',
+    blocked: '#e8ac5c',
+    stale: '#bba3ee',
+    queued: '#aeb5c0',
   },
 }
 
-/** Text pairs of TOKENS (`fill` + `ink`), for the contrast check. */
-export const TAG_KINDS = ['failed', 'blockedTag', 'stale', 'queued']
+/** Text tokens of TOKENS, for the contrast check. */
+export const TEXT_KINDS = ['failed', 'blocked', 'stale', 'queued']
 
 /** WCAG relative luminance of a `#rrggbb` colour. */
 export function luminance(hex) {
@@ -77,22 +69,20 @@ export function initials(name) {
   return letters.toUpperCase()
 }
 
-/** The CSS class that carries an agent tone (`--gt-fill`, `--gt-ink`). */
+/** The CSS class that carries a project tone (`--gt-solid`, `--gt-tint`). */
 export const toneClass = (tone) => `gt-t-${tone.name}`
 
 const vars = (theme) => {
   const tk = TOKENS[theme]
-  const lines = [`--gt-now:${tk.now}`, `--gt-blocked:${tk.blocked}`, `--gt-progress:${tk.progress}`, `--gt-arrow:${tk.arrow}`]
-  for (const kind of TAG_KINDS) lines.push(`--gt-${kind}-fill:${tk[kind].fill}`, `--gt-${kind}-ink:${tk[kind].ink}`)
-  return lines.join(';')
+  return [`--gt-now:${tk.now}`, `--gt-arrow:${tk.arrow}`, ...TEXT_KINDS.map((kind) => `--gt-${kind}:${tk[kind]}`)].join(';')
 }
 
-/** The tokens as CSS: page-wide variables and one class per agent tone, dark by default, light under `.light`. */
+/** The tokens as CSS: page-wide variables and one class per project tone, dark by default, light under `.light`. */
 export function themeCss(scope = '.gt-wrap') {
   const out = [`${scope}{${vars('dark')}}`, `.light ${scope}{${vars('light')}}`]
-  for (const tone of [...AGENT_PALETTE, NO_AGENT]) {
-    out.push(`${scope} .${toneClass(tone)}{--gt-fill:${tone.dark.fill};--gt-ink:${tone.dark.ink}}`)
-    out.push(`.light ${scope} .${toneClass(tone)}{--gt-fill:${tone.light.fill};--gt-ink:${tone.light.ink}}`)
+  for (const tone of [...PROJECT_PALETTE, NO_PROJECT]) {
+    out.push(`${scope} .${toneClass(tone)}{--gt-solid:${tone.dark.solid};--gt-tint:${tone.dark.tint}}`)
+    out.push(`.light ${scope} .${toneClass(tone)}{--gt-solid:${tone.light.solid};--gt-tint:${tone.light.tint}}`)
   }
   return out.join('\n')
 }

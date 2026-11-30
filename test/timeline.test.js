@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  HOUR, MIN, BREAK_W, AGENT_PALETTE, assignColors, splitDuration, buildSegments, fitPxPerHour, layout,
+  HOUR, MIN, BREAK_W, PROJECT_PALETTE, assignColors, splitDuration, buildSegments, fitPxPerHour, layout,
   buildBreaks, buildTicks, buildNights, buildArrows, offRange, selectRows, blockingDep, rowNote, groupRows,
 } from '../src/timeline.js'
 
@@ -125,14 +125,14 @@ test('a break is busy when a long task runs across it, idle otherwise', () => {
   assert.ok(idle.every((b) => !b.busy))
 })
 
-test('colours: no two agents share one while the palette lasts, and the result does not depend on input order', () => {
-  const names = ['dev-alpha', 'dev-beta', 'doc-beta', 'lead-alpha', 'lead-beta', 'po-alpha', 'qa-alpha', 'review-beta', 'sre-alpha']
+test('colours: no two projects share one while the palette lasts, and the result does not depend on input order', () => {
+  const names = ['alpha', 'beta-site', 'gamma', 'delta-tool', 'epsilon', 'zeta']
   const a = assignColors(names)
   const b = assignColors([...names].reverse())
   assert.equal(new Set(a.values()).size, names.length)
   for (const n of names) assert.equal(a.get(n), b.get(n))
-  assert.ok([...a.values()].every((tone) => AGENT_PALETTE.includes(tone)))
-  assert.ok(AGENT_PALETTE.length >= 12)
+  assert.ok([...a.values()].every((tone) => PROJECT_PALETTE.includes(tone)))
+  assert.ok(PROJECT_PALETTE.length >= 6)
 })
 
 test('splitDuration', () => {

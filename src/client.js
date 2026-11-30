@@ -4,7 +4,7 @@ import { NavLink, createTranslator, getLocale } from '@timon/ui'
 import en from '../locales/en.json' with { type: 'json' }
 import fr from '../locales/fr.json' with { type: 'json' }
 import {
-  HOUR, MIN, NO_AGENT, assignColors, splitDuration, buildSegments, fitPxPerHour, layout,
+  HOUR, MIN, NO_PROJECT, assignColors, splitDuration, buildSegments, fitPxPerHour, layout,
   buildBreaks, buildTicks, buildNights, buildArrows, selectRows, rowNote, groupRows, needsAttention, blockingDep,
 } from './timeline.js'
 import { initials, themeCss, toneClass } from './theme.js'
@@ -13,8 +13,8 @@ import { agentPictures, avatarModes } from './avatars.js'
 const h = React.createElement
 const t = createTranslator({ en, fr })
 const ROUTE = '/gantt'
-const ROW = 56
-const BAR_H = 22
+const ROW = 48
+const BAR_H = 18
 const POLL_MS = 30_000
 /** Timon's agent list (it carries each agent's picture): the web interface's address, then the daemon's. */
 const AGENTS_UI = '/api/ui/agents'
@@ -24,7 +24,9 @@ const COLLAPSED_KEY = 'timon-gantt.collapsed'
 /** Room, in px, a row label needs beside a bar before it is drawn over the bar instead. */
 const NOTE_ROOM = 200
 /** Width of the label column: narrow screens, normal screens, wide screens (from 1280 px). */
-const LABEL_W = { narrow: 220, normal: 400, wide: 460 }
+const LABEL_W = { narrow: 220, normal: 420, wide: 500 }
+/** Width of the agent column inside the label column (avatar and name). */
+const WHO_W = { narrow: 24, normal: 132, wide: 150 }
 const STATUSES = ['PENDING', 'IN_PROGRESS', 'DONE', 'BLOCKED']
 const SPANS = [
   { id: '5m', hours: 5 / 60 }, { id: '15m', hours: 15 / 60 }, { id: '30m', hours: 30 / 60 },
@@ -119,129 +121,139 @@ const unique = (rows, key) => [...new Set(rows.map((r) => r[key]).filter(Boolean
 const SURFACE = 'hsl(var(--card, var(--background)))'
 const css = `
 ${themeCss()}
-.gt-wrap{display:grid;gap:16px;padding:24px 28px;max-width:100%;color:hsl(var(--foreground))}
+.gt-wrap{display:grid;gap:18px;padding:24px 28px;max-width:100%;color:hsl(var(--foreground));font-family:Inter,"Inter Variable",ui-sans-serif,system-ui,"Segoe UI Variable Text","Segoe UI",sans-serif;font-feature-settings:"cv11","ss01";-webkit-font-smoothing:antialiased;letter-spacing:-.003em}
+.gt-wrap button,.gt-wrap select,.gt-wrap input{font-family:inherit}
 .gt-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.gt-wrap h1{margin:0;font-size:20px;font-weight:600;letter-spacing:-.01em}
-.gt-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px}
+.gt-wrap h1{margin:0;font-size:22px;font-weight:600;letter-spacing:-.02em}
+.gt-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px}
 .gt-tgroup{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.gt-tgroup + .gt-tgroup{padding-left:20px;border-left:1px solid hsl(var(--border))}
-.gt-ctl,.gt-toggle{box-sizing:border-box;height:32px;font:inherit;font-size:13px;color:hsl(var(--foreground));background:${SURFACE};border:1px solid hsl(var(--border));border-radius:8px;padding:0 10px;cursor:pointer}
-.gt-ctl:hover,.gt-toggle:hover{border-color:hsl(var(--muted-foreground) / .6)}
+.gt-tgroup + .gt-tgroup{padding-left:18px;border-left:1px solid hsl(var(--border) / .7)}
+.gt-ctl,.gt-toggle{box-sizing:border-box;height:32px;font:inherit;font-size:13px;color:hsl(var(--foreground));background:hsl(var(--muted) / .7);border:1px solid transparent;border-radius:8px;padding:0 10px;cursor:pointer}
+.gt-ctl:hover,.gt-toggle:hover{background:hsl(var(--muted))}
 .gt-ctl:focus-visible,.gt-toggle:focus-within,.gt-pill:focus-within,.gt-chip:focus-visible{outline:2px solid hsl(var(--foreground) / .7);outline-offset:1px}
 .gt-btn{font-weight:500;padding:0 14px}
 .gt-toggle{display:inline-flex;align-items:center;gap:7px;padding:0 12px;user-select:none}
 .gt-toggle input,.gt-pill input{margin:0;accent-color:hsl(var(--primary))}
-.gt-legend{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12.5px;color:hsl(var(--muted-foreground))}
-.gt-legend .gt-count{margin-left:auto}
-.gt-pill,.gt-chip{box-sizing:border-box;height:28px;display:inline-flex;align-items:center;gap:7px;padding:0 11px;border-radius:999px;border:1px solid hsl(var(--border));background:none;font:inherit;font-size:12.5px;color:hsl(var(--foreground));cursor:pointer;user-select:none}
-.gt-pill.off input,.gt-pill.off .gt-sw{opacity:.45}
-.gt-chip{padding:0 11px 0 4px}
-.gt-chip[aria-pressed=true]{background:hsl(var(--muted));border-color:hsl(var(--muted-foreground) / .7);font-weight:600}
-.gt-sw{display:inline-block;box-sizing:border-box;width:18px;height:10px;border-radius:4px}
-.gt-fillbar{background:var(--gt-fill);box-shadow:inset 3px 0 0 var(--gt-ink)}
-.gt-fillbar.st-IN_PROGRESS{background-image:repeating-linear-gradient(135deg,color-mix(in srgb,var(--gt-ink) 24%,transparent) 0 4px,transparent 4px 9px)}
-.gt-fillbar.st-PENDING{background:color-mix(in srgb,var(--gt-fill) 45%,transparent);box-shadow:none;border:1px dashed color-mix(in srgb,var(--gt-ink) 50%,transparent)}
-.gt-fillbar.st-BLOCKED{box-shadow:inset 3px 0 0 var(--gt-ink),0 0 0 2px var(--gt-blocked)}
-.gt-av{flex:none;box-sizing:border-box;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--gt-fill);color:var(--gt-ink);font-size:11px;font-weight:600;letter-spacing:.02em;line-height:1}
-.gt-av.sm{width:20px;height:20px;font-size:9px}
-.gt-av.pic{overflow:hidden;box-shadow:0 0 0 1px hsl(var(--border))}
+.gt-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12.5px;color:hsl(var(--muted-foreground))}
+.gt-legend .gt-count{margin-left:auto;font-variant-numeric:tabular-nums}
+.gt-pill,.gt-chip{box-sizing:border-box;height:28px;display:inline-flex;align-items:center;gap:7px;padding:0 10px;border-radius:999px;border:1px solid hsl(var(--border) / .8);background:none;font:inherit;font-size:12.5px;color:hsl(var(--foreground));cursor:pointer;user-select:none}
+.gt-pill.off{color:hsl(var(--muted-foreground))}
+.gt-pill.off input,.gt-pill.off .gt-sw{opacity:.4}
+.gt-chip{padding:0 10px 0 3px}
+.gt-chip[aria-pressed=true]{background:hsl(var(--muted));border-color:hsl(var(--muted-foreground) / .6);font-weight:600}
+.gt-sw{display:inline-block;box-sizing:border-box;width:18px;height:9px;border-radius:3px}
+.gt-fillbar{background:var(--gt-solid)}
+.gt-fillbar.st-IN_PROGRESS{background:var(--gt-tint);box-shadow:inset 0 0 0 1px var(--gt-solid),inset -3px 0 0 var(--gt-solid)}
+.gt-fillbar.st-PENDING{background:${SURFACE};box-shadow:inset 0 0 0 1px var(--gt-solid)}
+.gt-fillbar.st-BLOCKED{background:var(--gt-tint);box-shadow:inset 0 0 0 1.5px var(--gt-blocked)}
+.gt-av{flex:none;box-sizing:border-box;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:hsl(var(--muted));color:hsl(var(--muted-foreground));font-size:9.5px;font-weight:600;letter-spacing:.02em;line-height:1}
+.gt-av.sm{width:20px;height:20px;font-size:8.5px}
+.gt-av.pic{overflow:hidden;box-shadow:0 0 0 1px hsl(var(--border) / .8)}
 .gt-av img{width:100%;height:100%;object-fit:cover;display:block}
-.gt-box{overflow:auto;border:1px solid hsl(var(--border));border-radius:12px;max-height:calc(100vh - 290px);background:${SURFACE}}
+.gt-box{overflow:auto;border:1px solid hsl(var(--border) / .8);border-radius:12px;max-height:calc(100vh - 290px);background:${SURFACE}}
 .gt-inner{display:flex}
-.gt-labels{position:sticky;left:0;z-index:5;flex:none;width:var(--gt-label);border-right:1px solid hsl(var(--border));background:${SURFACE}}
-.gt-head{box-sizing:border-box;height:40px;position:sticky;top:0;z-index:6;display:flex;align-items:center;padding:0 16px;border-bottom:1px solid hsl(var(--border));font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:hsl(var(--muted-foreground));background:${SURFACE}}
-.gt-label{box-sizing:border-box;height:${ROW}px;display:flex;align-items:center;gap:10px;padding:4px 16px;overflow:hidden;border-bottom:1px solid hsl(var(--border) / .35)}
-.gt-ltext{flex:1;min-width:0;display:grid;gap:2px}
-.gt-ltitle{font-size:13px;font-weight:500;line-height:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.gt-lmeta{display:flex;align-items:center;gap:6px;min-width:0;font-size:11.5px;line-height:14px;color:hsl(var(--muted-foreground));white-space:nowrap}
-.gt-lmeta span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.gt-proj{flex:0 1 auto;max-width:55%;padding:0 6px;border-radius:4px;background:hsl(var(--muted));font-size:11px;font-weight:500}
-@media (max-width:760px){.gt-proj{display:none}.gt-label{padding:0 10px}}
-.gt-group{background:hsl(var(--muted) / .55);border-bottom-color:hsl(var(--border) / .7)}
+.gt-labels{position:sticky;left:0;z-index:5;flex:none;width:var(--gt-label);border-right:1px solid hsl(var(--border) / .7);background:${SURFACE}}
+.gt-head{box-sizing:border-box;height:44px;position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid hsl(var(--border) / .7);font-size:12px;font-weight:500;color:hsl(var(--muted-foreground));background:${SURFACE}}
+.gt-head span:first-child{flex:1}
+.gt-head span:last-child{width:var(--gt-who);flex:none}
+.gt-label{box-sizing:border-box;height:${ROW}px;display:flex;align-items:center;gap:12px;padding:0 16px;overflow:hidden;border-bottom:1px solid hsl(var(--border) / .35)}
+.gt-ltitle{flex:1;min-width:0;font-size:13px;font-weight:450;line-height:16px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.gt-who{flex:none;width:var(--gt-who);display:flex;align-items:center;gap:8px;min-width:0;font-size:12.5px;color:hsl(var(--foreground) / .85);white-space:nowrap}
+.gt-who span{min-width:0;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:760px){.gt-who span,.gt-head span:last-child{display:none}.gt-wrap{--gt-who:24px}.gt-label{padding:0 10px}}
+.gt-group{border-bottom-color:hsl(var(--border) / .7)}
 .gt-group button{font:inherit;display:flex;align-items:center;gap:10px;flex:1;min-width:0;height:100%;padding:0;border:0;background:none;color:hsl(var(--foreground));cursor:pointer;text-align:left}
 .gt-group button:focus-visible{outline:2px solid hsl(var(--foreground) / .7);outline-offset:-2px}
 .gt-chev{flex:none;width:12px;height:12px;color:hsl(var(--muted-foreground));transition:transform .15s}
 .gt-chev.shut{transform:rotate(-90deg)}
-.gt-gname{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13.5px;font-weight:600}
-.gt-gcount{flex:none;font-size:12px;color:hsl(var(--muted-foreground));white-space:nowrap}
-.gt-progress{flex:none;width:56px;height:6px;border-radius:999px;background:hsl(var(--border) / .8);overflow:hidden}
-.gt-progress > div{height:100%;border-radius:inherit;background:var(--gt-progress)}
+.gt-gname{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600;letter-spacing:-.01em}
+.gt-progress{flex:none;width:40px;height:4px;border-radius:999px;background:hsl(var(--border) / .7);overflow:hidden}
+.gt-progress > div{height:100%;border-radius:inherit;background:var(--gt-solid)}
+.gt-gcount{flex:none;font-size:12.5px;color:hsl(var(--muted-foreground));white-space:nowrap;font-variant-numeric:tabular-nums}
 .gt-canvas{position:relative;flex:none}
-.gt-ruler{box-sizing:border-box;height:40px;position:sticky;top:0;z-index:4;background:${SURFACE};border-bottom:1px solid hsl(var(--border))}
-.gt-tick{position:absolute;top:0;bottom:0;display:flex;align-items:center;padding-left:6px;font-size:11px;color:hsl(var(--muted-foreground));white-space:nowrap}
-.gt-tick::before{content:"";position:absolute;left:0;bottom:0;height:6px;border-left:1px solid hsl(var(--border))}
-.gt-tick.day{font-weight:600;color:hsl(var(--foreground))}
-.gt-tick.day::before{height:100%}
-.gt-grid{position:absolute;top:40px;bottom:0;border-left:1px solid hsl(var(--border) / .22)}
-.gt-grid.day{border-left-color:hsl(var(--border) / .6)}
-.gt-night{position:absolute;top:40px;bottom:0;background:hsl(var(--muted) / .35)}
-.gt-break{position:absolute;top:40px;bottom:0;z-index:1;background:repeating-linear-gradient(135deg,hsl(var(--muted) / .7) 0 5px,transparent 5px 10px);border-left:1px dashed hsl(var(--border) / .7);border-right:1px dashed hsl(var(--border) / .7)}
-.gt-break span{position:absolute;top:6px;left:50%;transform:translateX(-50%);font-size:10.5px;color:hsl(var(--muted-foreground));background:${SURFACE};border:1px solid hsl(var(--border));border-radius:999px;padding:0 6px;white-space:nowrap}
+.gt-ruler{box-sizing:border-box;height:44px;position:sticky;top:0;z-index:4;background:${SURFACE};border-bottom:1px solid hsl(var(--border) / .7)}
+.gt-tick{position:absolute;top:0;bottom:0;display:flex;align-items:center;padding-left:6px;font-size:11.5px;color:hsl(var(--muted-foreground));white-space:nowrap;font-variant-numeric:tabular-nums}
+.gt-tick.day{font-weight:600;color:hsl(var(--foreground));text-transform:uppercase;font-size:11px;letter-spacing:.03em}
+.gt-tick.day::before{content:"";position:absolute;left:0;top:10px;bottom:10px;border-left:1px solid hsl(var(--border))}
+.gt-nowtag{position:absolute;top:50%;z-index:2;transform:translate(-50%,-50%);padding:2px 6px;border-radius:5px;background:var(--gt-now);color:${SURFACE};font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.gt-grid{position:absolute;top:44px;bottom:0;border-left:1px solid hsl(var(--border) / .14)}
+.gt-grid.day{border-left-color:hsl(var(--border) / .55)}
+.gt-night{position:absolute;top:44px;bottom:0;background:hsl(var(--muted) / .55)}
+.gt-break{position:absolute;top:44px;bottom:0;z-index:1;background:hsl(var(--muted) / .8)}
+.gt-break span{position:absolute;top:6px;left:50%;transform:translateX(-50%);font-size:10.5px;color:hsl(var(--muted-foreground));white-space:nowrap;font-variant-numeric:tabular-nums}
 .gt-rows{position:relative}
 .gt-rowbg{position:absolute;left:0;right:0;box-sizing:border-box;height:${ROW}px;border-bottom:1px solid hsl(var(--border) / .35)}
-.gt-grouprow{background:hsl(var(--muted) / .55);border-bottom-color:hsl(var(--border) / .7)}
-.gt-task{position:absolute;z-index:2;box-sizing:border-box;height:${BAR_H}px;border-radius:7px;min-width:8px}
+.gt-grouprow{border-bottom-color:hsl(var(--border) / .7)}
+.gt-task{position:absolute;z-index:2;box-sizing:border-box;height:${BAR_H}px;border-radius:4px;min-width:6px}
 .gt-task:focus-visible{outline:2px solid hsl(var(--foreground) / .8);outline-offset:2px}
-.gt-queue{position:absolute;z-index:2;height:4px;border-radius:2px;background:var(--gt-ink);opacity:.28}
-.gt-off{position:absolute;z-index:2;height:${ROW}px;display:flex;align-items:center;font-size:12px;font-style:italic;color:hsl(var(--muted-foreground));white-space:nowrap;overflow:hidden;max-width:min(420px,90%)}
+.gt-queue{position:absolute;z-index:2;height:2px;border-radius:1px;background:var(--gt-solid);opacity:.35}
+.gt-off{position:absolute;z-index:2;height:${ROW}px;display:flex;align-items:center;font-size:12px;color:hsl(var(--muted-foreground));white-space:nowrap;overflow:hidden;max-width:min(420px,90%)}
+.gt-off.st-BLOCKED{color:var(--gt-blocked);font-weight:500}
 .gt-off span{overflow:hidden;text-overflow:ellipsis}
 .gt-off:focus-visible{outline:2px solid hsl(var(--foreground) / .7);outline-offset:-2px}
-.gt-now{position:absolute;top:0;bottom:0;z-index:3;border-left:2px solid var(--gt-now);opacity:.85}
-.gt-now::before{content:"";position:absolute;top:-1px;left:-5px;width:8px;height:8px;border-radius:50%;background:var(--gt-now)}
+.gt-now{position:absolute;top:44px;bottom:0;z-index:3;border-left:1.5px solid var(--gt-now)}
 .gt-arrows{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 .gt-arrows path{stroke:var(--gt-arrow)}
 .gt-arrows marker path{fill:var(--gt-arrow);stroke:none}
 .gt-empty{padding:36px;text-align:center;color:hsl(var(--muted-foreground))}
-.gt-banner{padding:10px 14px;border:1px solid var(--gt-blocked);border-radius:10px;background:color-mix(in srgb,var(--gt-blocked) 10%,transparent);font-size:13px}
-.gt-note{font-size:12px;line-height:1.5;color:hsl(var(--muted-foreground));margin:0;max-width:110ch}
-.gt-attn{border:1px solid hsl(var(--border));border-radius:12px;padding:12px 14px 12px 16px;font-size:13px;background:${SURFACE};box-shadow:inset 3px 0 0 var(--gt-blocked)}
-.gt-attn h2{margin:0 0 8px;font-size:13px;font-weight:600}
-.gt-attn ul{list-style:none;margin:0;padding:0;max-height:160px;overflow:auto;display:grid;gap:2px}
-.gt-attn button{font:inherit;width:100%;min-height:32px;display:flex;align-items:center;gap:10px;padding:0 8px;border:0;border-radius:8px;background:none;color:hsl(var(--foreground));cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden}
-.gt-attn button:hover{background:hsl(var(--muted))}
+.gt-banner{padding:10px 14px;border:1px solid hsl(var(--border));border-radius:10px;font-size:13px;color:var(--gt-blocked)}
+.gt-note{font-size:12px;line-height:1.55;color:hsl(var(--muted-foreground));margin:0;max-width:110ch}
+.gt-attn{font-size:13px}
+.gt-attn h2{margin:0 0 6px;padding-bottom:10px;border-bottom:1px solid hsl(var(--border) / .7);font-size:15px;font-weight:600;letter-spacing:-.01em}
+.gt-attn ul{list-style:none;margin:0;padding:0;max-height:200px;overflow:auto}
+.gt-attn li + li{border-top:1px solid hsl(var(--border) / .45)}
+.gt-attn button{font:inherit;width:100%;min-height:48px;display:flex;align-items:center;gap:12px;padding:6px 8px 6px 2px;border:0;border-radius:8px;background:none;color:hsl(var(--foreground));cursor:pointer;text-align:left;white-space:nowrap;overflow:hidden}
+.gt-attn button:hover{background:hsl(var(--muted) / .6)}
 .gt-attn button:focus-visible{outline:2px solid hsl(var(--foreground) / .7);outline-offset:-2px}
-.gt-kind{flex:none;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px}
-.gt-kind.failed{background:var(--gt-failed-fill);color:var(--gt-failed-ink)}
-.gt-kind.blocked{background:var(--gt-blockedTag-fill);color:var(--gt-blockedTag-ink)}
-.gt-kind.stale{background:var(--gt-stale-fill);color:var(--gt-stale-ink)}
-.gt-kind.queued{background:var(--gt-queued-fill);color:var(--gt-queued-ink)}
-.gt-attn b{font-weight:500;flex:0 1 auto;min-width:3em;overflow:hidden;text-overflow:ellipsis}
-.gt-attn .gt-adetail{font-size:12px;color:hsl(var(--muted-foreground));flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.gt-atext{flex:0 1 38%;min-width:0;display:grid;gap:1px}
+.gt-atext b{font-weight:500;overflow:hidden;text-overflow:ellipsis}
+.gt-atext small{font-size:12px;color:hsl(var(--muted-foreground));overflow:hidden;text-overflow:ellipsis}
+.gt-kind{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;overflow:hidden}
+.gt-kind svg{flex:none;width:14px;height:14px}
+.gt-kind span{overflow:hidden;text-overflow:ellipsis}
+.gt-kind.failed{color:var(--gt-failed)}
+.gt-kind.blocked{color:var(--gt-blocked)}
+.gt-kind.stale{color:var(--gt-stale)}
+.gt-kind.queued{color:var(--gt-queued)}
 `
 
 /**
- * A small round avatar: the agent's Timon picture when it has one, else its initials on its tone. A picture that
+ * A small round avatar: the agent's Timon picture when it has one, else its initials on a neutral disc. A picture that
  * fails to load falls back to the initials. Decorative: the agent's name is always written next to it.
  */
-function Avatar({ name, tone, src, small = false }) {
+function Avatar({ name, src, small = false }) {
   const [failed, setFailed] = React.useState('')
   const picture = src && failed !== src ? src : ''
-  return h('span', { className: `gt-av${small ? ' sm' : ''}${picture ? ' pic' : ''} ${toneClass(tone)}`, 'aria-hidden': true },
+  return h('span', { className: `gt-av${small ? ' sm' : ''}${picture ? ' pic' : ''}`, 'aria-hidden': true },
     picture
       ? h('img', { src: picture, alt: '', loading: 'lazy', decoding: 'async', draggable: false, referrerPolicy: 'no-referrer', onError: () => setFailed(picture) })
       : initials(name))
 }
-const avatar = (name, tone, src, small = false) => h(Avatar, { name, tone, src, small })
+const avatar = (name, src, small = false) => h(Avatar, { name, src, small })
 
 const Chevron = ({ shut }) => h('svg', { className: `gt-chev${shut ? ' shut' : ''}`, viewBox: '0 0 12 12', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
   h('path', { d: 'M3 4.5 6 7.5 9 4.5' }))
 
 /** The header line of a project group: a button that folds or unfolds it, with its progress. */
-function groupLabel(group, onToggle) {
+function groupLabel(group, onToggle, tone) {
   const name = group.project || t('group.none')
   const progress = t('group.progress', { done: group.done, total: group.total })
   const pct = group.total ? Math.round((group.done / group.total) * 100) : 0
-  return h('div', { key: group.id, className: 'gt-label gt-group', title: `${name} · ${progress}` },
+  return h('div', { key: group.id, className: `gt-label gt-group ${toneClass(tone)}`, title: `${name} · ${progress}` },
     h('button', {
       type: 'button', 'aria-expanded': !group.collapsed, onClick: () => onToggle(group.project),
       'aria-label': t(group.collapsed ? 'group.expand' : 'group.collapse', { project: name, progress }),
     },
     h(Chevron, { shut: group.collapsed }),
     h('span', { className: 'gt-gname' }, name),
-    h('span', { className: 'gt-gcount' }, progress),
     h('span', { className: 'gt-progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': group.total, 'aria-valuenow': group.done, 'aria-label': progress },
-      h('div', { style: { width: `${pct}%` } }))))
+      h('div', { style: { width: `${pct}%` } })),
+    h('span', { className: 'gt-gcount' }, progress)))
 }
+
+/** A small circled exclamation mark, in the colour of the problem it precedes. */
+const AlertIcon = () => h('svg', { viewBox: '0 0 16 16', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', 'aria-hidden': true },
+  h('circle', { cx: 8, cy: 8, r: 6.25 }), h('path', { d: 'M8 4.9v3.6M8 10.9v.1' }))
 
 const GanttIcon = ({ className }) => h('svg', { className, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
   h('path', { d: 'M4 5v14' }), h('rect', { x: 7, y: 5, width: 8, height: 3.5, rx: 1 }), h('rect', { x: 10, y: 10.5, width: 9, height: 3.5, rx: 1 }), h('rect', { x: 7, y: 16, width: 6, height: 3, rx: 1 }))
@@ -259,7 +271,7 @@ function Page({ ctx }) {
   const [compress, setCompress] = React.useState(true)
   const [zoom, setZoom] = React.useState(0)
   const [box, setBox] = React.useState(null)
-  const [size, setSize] = React.useState({ vw: 1000, labelW: LABEL_W.normal })
+  const [size, setSize] = React.useState({ vw: 1000, labelW: LABEL_W.normal, whoW: WHO_W.normal })
   const scrolledFor = React.useRef('')
   const requestId = React.useRef(0)
   const [focusId, setFocusId] = React.useState('')
@@ -308,7 +320,8 @@ function Page({ ctx }) {
     const measure = () => {
       const narrow = window.matchMedia?.('(max-width:760px)').matches
       const wide = window.matchMedia?.('(min-width:1280px)').matches
-      setSize({ vw: box.clientWidth || 1000, labelW: narrow ? LABEL_W.narrow : wide ? LABEL_W.wide : LABEL_W.normal })
+      const pick = (w) => (narrow ? w.narrow : wide ? w.wide : w.normal)
+      setSize({ vw: box.clientWidth || 1000, labelW: pick(LABEL_W), whoW: pick(WHO_W) })
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return undefined
@@ -318,8 +331,9 @@ function Page({ ctx }) {
   }, [box])
 
   const all = React.useMemo(() => data?.tasks || [], [data])
-  const colors = React.useMemo(() => assignColors(unique(all, 'agent')), [all])
-  const toneOf = (name) => colors.get(name) || NO_AGENT
+  // One tone per project: the bars of a project share it, as do its group's progress bar.
+  const colors = React.useMemo(() => assignColors(unique(all, 'project')), [all])
+  const toneOf = (projectName) => colors.get(projectName) || NO_PROJECT
   // Agents offered in the filter and the legend: only those with tasks in the selected project.
   const agents = React.useMemo(() => unique(project ? all.filter((task) => task.project === project) : all, 'agent'), [all, project])
   // A selected agent that is no longer offered (refresh, project change) stops filtering.
@@ -402,19 +416,11 @@ function Page({ ctx }) {
   const staleError = error && data
   const truncated = (data?.truncated || []).map((s) => t(`status.${s}`)).join(', ')
 
-  // A row's label: the agent's avatar, then the title over the agent (and the project when all projects are shown).
-  const rowLabel = (task) => {
-    const showProject = !project && task.project
-    const meta = [
-      showProject ? h('span', { key: 'p', className: 'gt-proj', title: task.project }, task.project) : null,
-      task.agent ? h('span', { key: 'a' }, task.agent) : null,
-    ].filter(Boolean)
-    return h('div', { key: task.id, className: 'gt-label', title: [task.title, task.agent, task.project].filter(Boolean).join(' · ') },
-      avatar(task.agent || '', toneOf(task.agent), pictures.get(task.agent)),
-      h('div', { className: 'gt-ltext' },
-        h('b', { className: 'gt-ltitle' }, task.title),
-        meta.length ? h('div', { className: 'gt-lmeta' }, meta) : null))
-  }
+  // A row's label: the title, then the agent (avatar and name) in its own column. The group names the project.
+  const rowLabel = (task) =>
+    h('div', { key: task.id, className: 'gt-label', title: [task.title, task.agent, task.project].filter(Boolean).join(' · ') },
+      h('span', { className: 'gt-ltitle' }, task.title),
+      h('span', { className: 'gt-who' }, task.agent ? avatar(task.agent, pictures.get(task.agent)) : null, h('span', null, task.agent || '')))
 
   return h('div', { className: 'gt-wrap' },
     h('style', null, css),
@@ -438,34 +444,38 @@ function Page({ ctx }) {
       STATUSES.map((s) =>
         h('label', { key: s, className: `gt-pill${statuses.has(s) ? '' : ' off'}` },
           h('input', { type: 'checkbox', checked: statuses.has(s), onChange: () => toggleStatus(s) }),
-          h('i', { className: `gt-sw gt-fillbar st-${s} ${toneClass(NO_AGENT)}`, 'aria-hidden': true }), t(`status.${s}`))),
+          h('i', { className: `gt-sw gt-fillbar st-${s} ${toneClass(NO_PROJECT)}`, 'aria-hidden': true }), t(`status.${s}`))),
       h('span', { className: 'gt-count' }, t('legend.count', { count: view.length }))),
     agents.length ? h('div', { className: 'gt-legend', role: 'group', 'aria-label': t('legend.agents') },
       agents.map((a) =>
         h('button', {
           key: a, type: 'button', className: 'gt-chip', 'aria-pressed': agent === a, onClick: () => setAgent(agent === a ? '' : a),
           title: agent === a ? t('legend.showAll') : t('legend.filterOn', { agent: a }),
-        }, avatar(a, toneOf(a), pictures.get(a), true), a))) : null,
+        }, avatar(a, pictures.get(a), true), a))) : null,
     data?.truncated?.length ? h('div', { className: 'gt-banner', role: 'status' }, t('table.truncated', { limit: 1000, statuses: truncated })) : null,
     staleError ? h('div', { className: 'gt-banner', role: 'status' }, t('table.staleError', { message: error })) : null,
     data && view.length && attention.length ? h('section', { className: 'gt-attn', 'aria-labelledby': 'gt-attn-title' },
       h('h2', { id: 'gt-attn-title' }, t('attention.title', { count: attention.length })),
       h('ul', null, attention.map((item) => h('li', { key: item.task.id },
         h('button', { type: 'button', onClick: () => jump(item.task), title: t('attention.show', { title: item.task.title }) },
-          h('span', { className: `gt-kind ${item.kind}` }, t(`attention.kind.${item.kind}`)),
-          h('b', null, item.task.title),
-          h('span', { className: 'gt-adetail' }, [item.task.project, item.task.agent, attentionText(item, byId, now)].filter(Boolean).join(' · '))))))) : null,
+          avatar(item.task.agent || '', pictures.get(item.task.agent)),
+          h('span', { className: 'gt-atext' },
+            h('b', null, item.task.title),
+            h('small', null, [item.task.agent, item.task.project].filter(Boolean).join(' · '))),
+          h('span', { className: `gt-kind ${item.kind}` }, AlertIcon(),
+            h('span', null, `${t(`attention.kind.${item.kind}`)} · ${attentionText(item, byId, now)}`))))))) : null,
     !data && error ? h('div', { className: 'gt-empty', role: 'alert' }, t('table.error', { message: error }))
       : !data ? h('div', { className: 'gt-empty' }, t('table.loading'))
       : !view.length ? h('div', { className: 'gt-empty' }, t('table.empty'))
-      : h('div', { className: 'gt-box', ref: setBox, style: { '--gt-label': `${size.labelW}px` } },
+      : h('div', { className: 'gt-box', ref: setBox, style: { '--gt-label': `${size.labelW}px`, '--gt-who': `${size.whoW}px` } },
         h('div', { className: 'gt-inner' },
           h('div', { className: 'gt-labels' },
-            h('div', { className: 'gt-head' }, t('table.head')),
-            lines.map((task) => task.group ? groupLabel(task, toggleGroup) : rowLabel(task))),
+            h('div', { className: 'gt-head' }, h('span', null, t('table.task')), h('span', null, t('table.agent'))),
+            lines.map((task) => task.group ? groupLabel(task, toggleGroup, toneOf(task.project)) : rowLabel(task))),
           h('div', { className: 'gt-canvas', style: { width } },
             h('div', { className: 'gt-ruler' },
-              ticks.map((k) => h('div', { key: k.t, className: `gt-tick${k.isDay ? ' day' : ''}`, style: { left: x(k.t) } }, (k.isDay ? formatter('day') : formatter('time')).format(k.t)))),
+              ticks.map((k) => h('div', { key: k.t, className: `gt-tick${k.isDay ? ' day' : ''}`, style: { left: x(k.t) } }, (k.isDay ? formatter('day') : formatter('time')).format(k.t))),
+              h('div', { className: 'gt-nowtag', style: { left: x(now) }, title: t('table.now') }, formatter('time').format(now))),
             nights.map((n) => h('div', { key: `n${n.from}`, className: 'gt-night', style: { left: x(n.from), width: x(n.to) - x(n.from) } })),
             ticks.map((k) => h('div', { key: `g${k.t}`, className: `gt-grid${k.isDay ? ' day' : ''}`, style: { left: x(k.t) } })),
             breaks.map((b) => h('div', { key: `b${b.left}`, className: 'gt-break', style: { left: b.left, width: b.width }, title: t(b.busy ? 'break.titleBusy' : 'break.title', { idle: duration(b.idle) }) },
@@ -487,9 +497,9 @@ function Page({ ctx }) {
                   // No bar in the period: a muted label at the edge the task lies beyond.
                   const side = task.off === 'before' ? { left: x(segments[0].a) + 6 } : { right: 8, justifyContent: 'flex-end' }
                   const label = task.off === 'before' ? `‹ ${note}` : `${note} ›`
-                  return h('div', { key: task.id, className: 'gt-off', ...focus, style: { top: i * ROW, ...side } }, h('span', null, label))
+                  return h('div', { key: task.id, className: `gt-off st-${task.status}`, ...focus, style: { top: i * ROW, ...side } }, h('span', null, label))
                 }
-                const tone = toneClass(toneOf(task.agent))
+                const tone = toneClass(toneOf(task.project))
                 const barFrom = Math.max(task.startedAt ?? task.start, t0)
                 const left = x(barFrom)
                 const top = i * ROW + (ROW - BAR_H) / 2
@@ -507,7 +517,7 @@ function Page({ ctx }) {
                     className: `gt-task gt-fillbar st-${task.status} ${tone}`, ...focus,
                     style: { left, width: barEnd - left, top },
                   }),
-                  note ? h('div', { className: 'gt-off', 'aria-hidden': true, title: text, style: { top: i * ROW, ...notePlace } }, h('span', null, note)) : null)
+                  note ? h('div', { className: `gt-off st-${task.status}`, 'aria-hidden': true, title: text, style: { top: i * ROW, ...notePlace } }, h('span', null, note)) : null)
               }),
               h('div', { className: 'gt-now', style: { left: x(now) }, title: t('table.now') }))))),
     h('p', { className: 'gt-note' }, t('note')))

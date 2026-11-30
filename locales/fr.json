@@ -49,6 +49,8 @@
   },
   "table": {
     "head": "Tâche · agent",
+    "task": "Tâche",
+    "agent": "Agent",
     "now": "Maintenant",
     "loading": "Chargement…",
     "empty": "Aucune tâche sur cette période avec ces filtres.",

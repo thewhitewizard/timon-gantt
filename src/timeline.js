@@ -1,6 +1,6 @@
 // Pure time-axis maths of the Gantt page: no DOM, no React, so it can be tested with `node --test`.
 // All times are in milliseconds.
-import { AGENT_PALETTE, NO_AGENT } from './theme.js'
+import { PROJECT_PALETTE, NO_PROJECT } from './theme.js'
 
 export const HOUR = 3_600_000
 export const MIN = 60_000
@@ -12,12 +12,12 @@ export const BREAK_W = 44
 export const SOLID_MAX = 6 * HOUR
 
 // The colours themselves are tokens of `src/theme.js`.
-export { AGENT_PALETTE, NO_AGENT }
+export { PROJECT_PALETTE, NO_PROJECT }
 
 /**
- * One tone per agent (an entry of AGENT_PALETTE). A name starts from its own hash; when an earlier name (alphabetical order) already
- * holds that colour, it takes the next free one. Stable for a given set of agents, and the agents on screen
- * never share a colour while there are colours left. Adding an agent can move the colour of one that collides.
+ * One tone per project (an entry of PROJECT_PALETTE). A name starts from its own hash; when an earlier name (alphabetical order) already
+ * holds that colour, it takes the next free one. Stable for a given set of projects, and the projects on screen
+ * never share a colour while there are colours left. Adding a project can move the colour of one that collides.
  */
 export function assignColors(names) {
   const used = new Set()
@@ -25,10 +25,10 @@ export function assignColors(names) {
   for (const name of [...names].sort((a, b) => a.localeCompare(b))) {
     let hash = 0
     for (const c of name) hash = (Math.imul(hash, 31) + c.charCodeAt(0)) >>> 0
-    let idx = hash % AGENT_PALETTE.length
-    for (let n = 0; n < AGENT_PALETTE.length && used.has(idx); n++) idx = (idx + 1) % AGENT_PALETTE.length
+    let idx = hash % PROJECT_PALETTE.length
+    for (let n = 0; n < PROJECT_PALETTE.length && used.has(idx); n++) idx = (idx + 1) % PROJECT_PALETTE.length
     used.add(idx)
-    out.set(name, AGENT_PALETTE[idx])
+    out.set(name, PROJECT_PALETTE[idx])
   }
   return out
 }

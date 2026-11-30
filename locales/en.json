@@ -49,6 +49,8 @@
   },
   "table": {
     "head": "Task · agent",
+    "task": "Task",
+    "agent": "Agent",
     "now": "Now",
     "loading": "Loading…",
     "empty": "No task in this period with these filters.",
