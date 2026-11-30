@@ -131,7 +131,7 @@ test('colours: no two agents share one while the palette lasts, and the result d
   const b = assignColors([...names].reverse())
   assert.equal(new Set(a.values()).size, names.length)
   for (const n of names) assert.equal(a.get(n), b.get(n))
-  assert.ok(![...a.values()].some((c) => c === '#d97706' || c === '#dc2626'))
+  assert.ok([...a.values()].every((tone) => AGENT_PALETTE.includes(tone)))
   assert.ok(AGENT_PALETTE.length >= 12)
 })
 

@@ -3,6 +3,8 @@
   "nav": "Gantt",
   "filters": {
     "period": "Period",
+    "view": "View",
+    "filters": "Filters",
     "project": "Project",
     "agent": "Agent",
     "scale": "Scale",

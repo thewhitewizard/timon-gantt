@@ -1,5 +1,6 @@
 // Pure time-axis maths of the Gantt page: no DOM, no React, so it can be tested with `node --test`.
 // All times are in milliseconds.
+import { AGENT_PALETTE, NO_AGENT } from './theme.js'
 
 export const HOUR = 3_600_000
 export const MIN = 60_000
@@ -10,15 +11,11 @@ export const BREAK_W = 44
 /** A task shorter than this is drawn in full on the compressed axis; a longer one only by its end points. */
 export const SOLID_MAX = 6 * HOUR
 
-// Hues of the BLOCKED outline (orange) and of the "now" line (red) are left out on purpose.
-export const AGENT_PALETTE = [
-  '#2563eb', '#db2777', '#16a34a', '#7c3aed', '#0891b2', '#65a30d',
-  '#c026d3', '#0d9488', '#4f46e5', '#0ea5e9', '#0369a1', '#475569',
-]
-export const NO_AGENT = '#94a3b8'
+// The colours themselves are tokens of `src/theme.js`.
+export { AGENT_PALETTE, NO_AGENT }
 
 /**
- * One colour per agent. A name starts from its own hash; when an earlier name (alphabetical order) already
+ * One tone per agent (an entry of AGENT_PALETTE). A name starts from its own hash; when an earlier name (alphabetical order) already
  * holds that colour, it takes the next free one. Stable for a given set of agents, and the agents on screen
  * never share a colour while there are colours left. Adding an agent can move the colour of one that collides.
  */
