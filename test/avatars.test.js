@@ -5,9 +5,14 @@ import { pictureUrl, agentPictures, avatarModes } from '../src/avatars.js'
 test('pictureUrl keeps only a picture Timon serves on its own origin', () => {
   assert.equal(pictureUrl('/api/uploads/agents/3f2a-01.png'), '/api/uploads/agents/3f2a-01.png')
   assert.equal(pictureUrl('/api/uploads/projects/logo.webp'), '/api/uploads/projects/logo.webp')
+  // The main agent's picture chosen at onboarding is stored under `avatars`.
+  assert.equal(pictureUrl('/api/uploads/avatars/me.png'), '/api/uploads/avatars/me.png')
+  assert.equal(pictureUrl('/api/uploads/agents/a-1.jpg'), '/api/uploads/agents/a-1.jpg')
+  assert.equal(pictureUrl('/api/uploads/agents/a.gif'), '/api/uploads/agents/a.gif')
   for (const bad of [
     'https://example.com/a.png', '//example.com/a.png', 'javascript:alert(1)', 'data:image/png;base64,AAAA',
-    '/api/uploads/agents/../../api/agents', '/api/uploads/agents/a/b.png', '/api/uploads/avatars/me.png',
+    '/api/uploads/agents/../../api/agents', '/api/uploads/agents/a/b.png', '/api/uploads/other/me.png',
+    '/api/uploads/agents/a', '/api/uploads/agents/a.svg', '/api/uploads/agents/a.b.png', '/api/uploads/agents/.png',
     '/api/uploads/agents/', '/api/uploads/agents/a.png?x=1', '/api/uploads/agents/a.png"onerror=1', '/etc/passwd',
     '', null, undefined, 42, {},
   ]) assert.equal(pictureUrl(bad), null, String(bad))

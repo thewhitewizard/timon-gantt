@@ -3,12 +3,15 @@
 // (`avatar`: emoji, image, mascot, or null for Timon's usual order) comes from the plugin's own `/agents` route.
 // Both are data from Timon: a picture is only kept when it is a file Timon itself serves, on the app's own origin.
 
-/** The folders of Timon's uploads an agent picture may come from: its own pictures and project logos. */
-const SERVED = /^\/api\/uploads\/(agents|projects)\/[A-Za-z0-9][A-Za-z0-9._-]{0,199}$/
+/**
+ * Timon's own rule for a served picture: agent pictures (`agents`), the main agent's onboarding picture
+ * (`avatars`) and project logos (`projects`), one plain file name with an image extension.
+ */
+const SERVED = /^\/api\/uploads\/(?:agents|avatars|projects)\/[A-Za-z0-9-]+\.(?:png|jpg|webp|gif)$/
 
-/** A picture address Timon serves (`/api/uploads/agents/<file>`), else null: no other host, scheme or path. */
+/** A picture address Timon serves (`/api/uploads/<folder>/<file>`), else null: no other host, scheme or path. */
 export function pictureUrl(raw) {
-  if (typeof raw !== 'string' || !SERVED.test(raw) || raw.includes('..')) return null
+  if (typeof raw !== 'string' || !SERVED.test(raw)) return null
   return raw
 }
 
