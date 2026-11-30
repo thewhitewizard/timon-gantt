@@ -105,3 +105,12 @@ test('statusOfError does not report a refusal as a gateway error', () => {
   assert.equal(statusOfError({ code: 'invalid' }), 400)
   assert.equal(statusOfError(new Error('boom')), 502)
 })
+
+test('updatedAt keeps the raw last update, null when unknown', () => {
+  const rows = normalizeTasks([
+    { id: 'a', status: 'IN_PROGRESS', created_at: 10, updated_at: 20 },
+    { id: 'b', status: 'IN_PROGRESS', created_at: 30 },
+  ], 100)
+  assert.equal(rows[0].updatedAt, 20)
+  assert.equal(rows[1].updatedAt, null)
+})

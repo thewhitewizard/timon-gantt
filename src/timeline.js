@@ -305,3 +305,40 @@ export function groupRows(rows, collapsed = new Set()) {
   }
   return lines
 }
+
+/** A pending task ready to run (no open dependency, not scheduled later) that waits longer than this needs attention. */
+export const QUEUE_MAX = 30 * MIN
+/** A running task whose last update is older than this needs attention. */
+export const STALE_MAX = 60 * MIN
+/** Order of the kinds in the "Needs attention" panel, most urgent first. */
+export const ATTENTION_KINDS = ['failed', 'blocked', 'stale', 'queued']
+
+/**
+ * The tasks of `rows` that need attention, as `{ task, kind, since }`, most urgent kind first, then oldest first:
+ * - 'failed': BLOCKED with no open dependency holding it back, so it stopped on its own; `since` = its last update;
+ * - 'blocked': BLOCKED behind a dependency that is not done (see `blockingDep`); `since` = its last update;
+ * - 'stale': IN_PROGRESS with no update for more than `staleMax`; `since` = the last update (else start);
+ * - 'queued': PENDING and ready (no open dependency, not scheduled later) for more than `queueMax`; `since` = when it
+ *   became ready (creation, schedule or the end of its last dependency, whichever is latest).
+ * `byId` maps an id to its task (all tasks). Rows without a task id (group headers) are ignored.
+ */
+export function needsAttention(rows, byId, { now, queueMax = QUEUE_MAX, staleMax = STALE_MAX } = {}) {
+  const out = []
+  for (const task of rows) {
+    if (task.group) continue
+    if (task.status === 'BLOCKED') {
+      out.push({ task, kind: blockingDep(task, byId) ? 'blocked' : 'failed', since: task.end })
+    } else if (task.status === 'IN_PROGRESS') {
+      const since = task.updatedAt ?? task.startedAt ?? task.start
+      if (now - since > staleMax) out.push({ task, kind: 'stale', since })
+    } else if (task.status === 'PENDING') {
+      if (blockingDep(task, byId)) continue
+      if (Number.isFinite(task.scheduledAt) && task.scheduledAt > now) continue
+      const deps = (task.deps || []).map((id) => byId.get(id)).filter(Boolean)
+      const since = Math.max(task.start, Number.isFinite(task.scheduledAt) ? task.scheduledAt : -Infinity, ...deps.map((dep) => dep.end))
+      if (now - since > queueMax) out.push({ task, kind: 'queued', since })
+    }
+  }
+  const rank = (item) => ATTENTION_KINDS.indexOf(item.kind)
+  return out.sort((a, b) => rank(a) - rank(b) || a.since - b.since)
+}
