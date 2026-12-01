@@ -77,7 +77,7 @@ or go to `/gantt`.
   (Timon serves `lib/client.js`, not `src/`).
 - Remove: `timon plugin remove gantt` (the plugin stores nothing).
 
-You can also build a package and install that: `npm pack`, then `timon plugin add ./thewhitewizard-plugin-gantt-0.1.0.tgz`.
+You can also build a package and install that: `npm pack`, then `timon plugin add ./thewhitewizard-plugin-gantt-0.2.0.tgz`.
 
 ## Permissions
 
