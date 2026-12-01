@@ -1,7 +1,7 @@
 {
   "name": "@thewhitewizard/plugin-gantt",
   "version": "0.2.0",
-  "description": "A read-only Gantt timeline for the Timon Kanban: one bar per task, dependency arrows, a colour per agent, a Grafana-style period picker.",
+  "description": "A read-only Gantt timeline for the Timon Kanban: one row per task chain (code, reviews, merge, doc) with its team, a colour per project, a Grafana-style period picker.",
   "keywords": [
     "timon",
     "timon-plugin",
@@ -50,7 +50,7 @@
     ],
     "route": "/gantt",
     "label": "Gantt",
-    "description": "Timeline of the Kanban tasks (read only): one bar per task, dependency arrows, a colour per agent, filters by project, agent and status.",
+    "description": "Timeline of the Kanban tasks (read only): one row per chain with the avatars of its team, a colour per project, filters by project, agent and status.",
     "author": "thewhitewizard",
     "permissions": [
       "kanban:read",
