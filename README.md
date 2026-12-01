@@ -4,7 +4,7 @@ A read-only Gantt timeline for the [Timon](https://timon-ai.com) Kanban. It adds
 Kanban in the side menu.
 
 ![The Gantt page: tasks grouped by project, one row per chain with the avatars of its team,
-and a label after each bar](docs/screenshot.png)
+and a label after each bar](docs/gantt.png)
 
 - **One row per chain**: a task and what Timon runs after it (its reviews, fixes, merge and doc, linked by
   `parent_task_id`) share one row. The bar runs from the start of the work to the end of the last step, or to *now*
